@@ -26,7 +26,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual('0 0 1600 900', card.attrib['viewBox'])
         ns = {'svg': 'http://www.w3.org/2000/svg'}
         background = card.find('svg:rect', ns)
-        self.assertEqual(('1600', '900', '#101623'),
+        self.assertEqual(('1600', '900', '#121726'),
                          tuple(background.attrib[key] for key in ('width', 'height', 'fill')))
         logo = card.find('svg:svg', ns)
         self.assertEqual(('200', '258', '1200', '384'),
