@@ -35,7 +35,7 @@ The following are needed for the plugin to run:
 2. Add a new repository with the name `TJK Plugins`(or anything you like) and a `Repository URL` of:
 
    ```link
-   https://raw.githubusercontent.com/traejiik/jellyfin-tjk-plugins/main/manifest.json
+   https://raw.githubusercontent.com/traejiik/tjk-plugins/main/jellyfin-manifest.json
    ```
 
 3. Save, refresh and navigate to Catalogue.
