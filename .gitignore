@@ -5,6 +5,9 @@
 **/superpowers/
 /docs/regression.md
 /docs/ui.md
+.claude/
+.codex/
+graphify-out
 
 # Build, release and test output
 **/bin/
