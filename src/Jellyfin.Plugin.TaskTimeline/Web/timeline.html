@@ -80,7 +80,7 @@
 .tt-running-task progress{width:100%;height:7px;accent-color:var(--tt-accent)}
 .tt-running-task>span{color:var(--tt-muted)}
 .tt-select{border:0;padding:0;background:transparent;text-align:left;min-height:28px}
-.tt-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.tt-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
 .tt-main{min-width:0}
 .tt-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
 .tt-segment{display:inline-flex;padding:3px;background:var(--tt-surface);border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md)}
@@ -90,55 +90,9 @@
 .tt-shell{padding:5px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-lg);background:var(--tt-surface)}
 .tt-panel{border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:inherit}
 .tt-scroll{max-height:880px;overflow:auto;overscroll-behavior:contain}
-.tt-week-content{min-width:980px}
-.tt-week-header,.tt-task-row{display:grid;grid-template-columns:264px minmax(0,1fr)}
-.tt-week-header{position:sticky;top:0;z-index:4;background:var(--tt-header-bg,transparent);border-bottom:1px solid var(--tt-line)}
-.tt-task-heading{padding:14px 20px;font-size:.8rem;position:sticky;left:0;z-index:5;background:inherit}
-.tt-day-headings,.tt-track{display:grid;min-width:0;position:relative}
-.tt-day{border-left:1px solid var(--tt-line);padding:12px 8px;display:flex;flex-direction:column;line-height:1.4;font-size:.8rem}
-.tt-day .tt-mono{font-size:.68rem;color:var(--tt-muted)}
-.tt-task-row{border-top:1px solid var(--tt-line)}
-.tt-task-row:hover{background:var(--tt-surface)}
-.tt-task-row.tt-selected{background:color-mix(in srgb,var(--tt-accent) 8%,transparent)}
-.tt-task-name{position:sticky;left:0;z-index:2;display:flex;flex-direction:column;justify-content:center;gap:3px;border:0;background:var(--tt-header-bg,transparent);padding:10px 20px;text-align:left;overflow-wrap:anywhere}
-.tt-task-name .tt-mono{color:var(--tt-muted);font-size:.68rem}
-.tt-selected .tt-task-name{box-shadow:inset 0 0 0 1px var(--tt-focus)}
-.tt-observed{font-size:.65rem;color:var(--tt-muted)}
-.tt-cell{border-left:1px solid var(--tt-line)}
-.tt-range-shade{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(135deg,transparent,transparent 4px,var(--tt-line) 4px,var(--tt-line) 5px);opacity:.5;pointer-events:none}
-.tt-range-after{left:auto;right:0}
-.tt-now{position:absolute;top:0;bottom:0;width:1px;background:var(--tt-accent);opacity:.7;pointer-events:none}
 .tt-category{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 20px;border:0;border-top:1px solid var(--tt-line);background:var(--tt-raised);text-align:left}
 .tt-category .tt-tag{margin-left:auto}
 .tt-category .tt-mono{font-size:.68rem;color:var(--tt-muted)}
-.tt-mark{position:absolute;height:24px;border:0;background:transparent;padding:6px 0;z-index:1;text-align:left}
-.tt-mark-glyph{display:block;height:12px;min-width:6px;border-radius:var(--tjk-radius-xs);background:var(--tt-accent);color:#101010;font:700 10px/12px ui-monospace,monospace;text-align:center}
-.tt-mark.tt-pin .tt-mark-glyph{width:6px}
-.tt-mark.tt-overlap .tt-mark-glyph{background:var(--tt-warn);min-width:10px}
-.tt-mark:hover .tt-mark-glyph{outline:1px solid currentColor}
-.tt-undated-band{position:absolute;inset:0;display:flex;align-items:center;background:var(--tt-surface);border-block:1px dashed var(--tt-line);pointer-events:none}
-[data-week]{container-type:inline-size}
-.tt-undated-label{position:sticky;left:264px;max-width:calc(100cqi - 264px);padding:10px 12px;text-align:left;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,monospace;color:var(--tt-muted)}
-.tt-legend{margin:16px 0 24px;padding:16px 20px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-lg);background:var(--tt-surface)}
-.tt-legend h3{margin-bottom:12px}
-.tt-legend ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;list-style:none;padding:0;margin:0}
-.tt-legend li{display:flex;align-items:flex-start;gap:10px;font-size:.75rem;min-width:0}
-.tt-legend li>span{display:flex;flex-direction:column;gap:3px}
-.tt-legend li>span>span{color:var(--tt-muted);font-size:.7rem}
-.tt-key{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:18px;height:10px;border-radius:var(--tjk-radius-xs);background:var(--tt-accent);margin-top:5px;font:700 9px/1 ui-monospace,monospace;color:#101010}
-.tt-key-overlap{background:var(--tt-warn)}
-.tt-key-pin{width:6px;height:12px;margin-inline:6px}
-.tt-key-hatch{color:inherit;height:14px;background:repeating-linear-gradient(135deg,transparent,transparent 3px,var(--tt-muted) 3px,var(--tt-muted) 4px);border:1px solid var(--tt-line)}
-.tt-agenda{padding:0 24px}
-.tt-agenda-day{display:grid;grid-template-columns:124px minmax(0,1fr);gap:20px;padding:20px 0;border-bottom:1px solid var(--tt-line)}
-.tt-agenda-day:last-child{border-bottom:0}
-.tt-agenda-day h3{padding:8px 0;font-size:.8rem;color:var(--tt-muted);line-height:1.5}
-.tt-agenda-date{display:block;font-size:1rem;color:var(--tt-text,inherit)}
-.tt-agenda-entries{min-width:0}
-.tt-agenda-entries>p{font-size:.8rem;padding:8px 0}
-.tt-agenda-item:first-child{border-top:0}
-.tt-agenda-item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:16px;align-items:center;text-align:left;width:100%;padding:12px 0;border:0;border-top:1px solid var(--tt-line);background:transparent}
-.tt-agenda-words{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
 
 
 .tt-off-item{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;text-align:left;padding:14px 0;border:0;border-top:1px solid var(--tt-line);background:transparent}
@@ -167,12 +121,6 @@
 .tt-value{font-size:1.5rem}
 .tt-toolbar{align-items:flex-start}
 .tt-group-controls{flex-wrap:wrap}
-.tt-agenda{padding:0 16px}
-.tt-agenda-day{display:block;padding:16px 0}
-.tt-agenda-day h3{padding:0 0 10px}
-.tt-agenda-date{display:inline;margin-left:6px}
-.tt-agenda-item{grid-template-columns:52px minmax(0,1fr);gap:10px}
-.tt-agenda-item>.tt-tags{grid-column:2}
 .tt-detail{display:flex;padding:20px}
 .tt-off-item{align-items:flex-start}
 .tt-off-item>.tt-tag{white-space:normal;text-align:center;max-width:100px}
@@ -184,7 +132,7 @@
 
 .tt-running-card{flex:1 1 300px;min-width:min(300px,100%)}
 .tt-summary-card [data-next-names]{overflow-wrap:anywhere}
-.tt-week-header,.tt-task-name,.tt-task-heading,.tt-detail-drawer,.tt-drawer-header{background-color:var(--tt-header-bg,transparent);background-image:var(--tt-header-image,none);background-size:var(--tt-header-size,cover);background-position:var(--tt-header-position,center);background-repeat:var(--tt-header-repeat,no-repeat);background-attachment:fixed}
+.tt-week-head,.tt-week-corner,.tt-week-task,.tt-agenda-head,.tt-detail-drawer{background-color:var(--tt-header-bg,transparent);background-image:var(--tt-header-image,none);background-size:var(--tt-header-size,cover);background-position:var(--tt-header-position,center);background-repeat:var(--tt-header-repeat,no-repeat);background-attachment:fixed}
 .tt-inspector{position:sticky;top:72px;max-height:calc(100svh - 160px);overflow:auto;overscroll-behavior:contain}
 .tt-fold{border:1px solid var(--tt-line);border-radius:var(--tjk-radius-sm);padding:6px 11px;background:var(--tt-surface);min-height:34px;font-size:.75rem}
 .tt-off-section{margin-top:28px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-lg);background:var(--tt-surface);display:flex;flex-direction:column;max-height:min(700px,75svh);overflow:hidden}
@@ -202,10 +150,6 @@
 .tt-off-item{gap:16px;padding:14px 0}
 .tt-off-item>.tt-tags{flex-shrink:0}
 .tt-off-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 24px;border-top:1px solid var(--tt-line);font-size:.68rem;color:var(--tt-muted);flex-shrink:0}
-.tt-detail-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(440px,100%);max-width:100%;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--tt-line);padding:0;color:inherit;overflow:auto;overscroll-behavior:contain}
-.tt-detail-drawer::backdrop{background:rgba(17,17,17,.3)}
-.tt-drawer-header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--tt-line)}
-.tt-drawer-header h2{font-size:1rem}
 html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 @media(max-width:720px){.tt-off-section{max-height:70svh}.tt-off-header{padding:16px;flex-wrap:nowrap;align-items:flex-start}.tt-off-actions{flex-shrink:0}.tt-off-tabs{gap:18px;padding-inline:16px}.tt-off-explanation{padding:12px 16px}.tt-off-list{padding-inline:16px}.tt-off-footer{padding-inline:16px}.tt-detail-drawer .tt-detail{padding:20px}.tt-running-card{flex-basis:300px}}
 @media(prefers-reduced-motion:reduce){.tt-detail-drawer{animation:none!important;transition:none!important}}
@@ -238,9 +182,125 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .tt-summary-card:nth-child(2){grid-area:3/1}
 .tt-summary-card:nth-child(3){grid-area:3/2}
 .tt-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.tt-legend{padding:16px}
-.tt-legend ul{grid-template-columns:minmax(0,1fr);gap:12px}
 }
+/* Calendar views: Day, Week, Agenda (2026-12-12 redesign) */
+.tt-cal{overflow:hidden}
+.tt-day-picker{display:flex;align-items:center;gap:6px;flex:1 1 520px;min-width:0}
+.tt-day-picks{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);gap:6px;flex:1;min-width:0;overflow-x:auto}
+.tt-day-pick{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:44px;padding:0 4px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-surface);font-size:.8rem;line-height:1.15}
+.tt-day-pick small{font:.65rem ui-monospace,monospace;color:var(--tt-muted)}
+.tt-day-pick[aria-pressed=true]{border-color:var(--tt-accent);background:var(--tt-raised)}
+.tt-dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--tt-warn)}
+.tt-day-step{border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-surface)}
+.tt-day-step:disabled{opacity:.4}
+.tt-agenda-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
+.tt-pill{min-height:36px;padding:0 12px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-pill);background:var(--tt-surface);color:var(--tt-muted);font-size:.8rem}
+.tt-pill[aria-pressed=true]{border-color:var(--tt-accent);background:color-mix(in srgb,var(--tt-accent) 16%,transparent);color:inherit}
+.tt-pill-warn[aria-pressed=true]{border-color:var(--tt-warn);background:color-mix(in srgb,var(--tt-warn) 18%,transparent)}
+@media(max-width:1240px){.tt-toolbar .tt-group-controls,.tt-agenda-filters{flex-basis:100%;margin-left:0}}
+.tt-legend{display:flex;flex-direction:column;gap:6px;padding:14px 20px;border-top:1px solid var(--tt-line)}
+.tt-legend-hint{font-size:.7rem;color:var(--tt-muted)}
+.tt-legend-keys{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-top:6px;font-size:.75rem;color:var(--tt-muted)}
+.tt-legend-keys>span{display:inline-flex;align-items:center;gap:8px}
+.tt-swatch{display:inline-block;flex:none;width:22px;height:12px;border-radius:var(--tjk-radius-xs)}
+.tt-warn-text{font:.68rem ui-monospace,monospace;color:color-mix(in srgb,var(--tt-warn) 70%,currentColor)}
+.tt-chip{display:inline-flex;align-items:stretch;min-height:32px;padding:0;border:1px solid color-mix(in srgb,var(--tt-accent) 40%,transparent);border-radius:var(--tjk-radius-sm);background:color-mix(in srgb,var(--tt-accent) 16%,transparent);overflow:hidden;font:500 .75rem/1 ui-monospace,monospace;white-space:nowrap}
+.tt-chip>span{display:flex;align-items:center;padding:0 8px}
+.tt-chip-hot{border-color:color-mix(in srgb,var(--tt-warn) 55%,transparent);background:color-mix(in srgb,var(--tt-warn) 18%,transparent)}
+.tt-mark{background:var(--tt-warn);color:#101010;font-weight:700}
+.tt-chip>.tt-mark{padding:0 7px}
+.tt-chip[aria-pressed=true],.tt-block[aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
+.tt-week-content{--tt-days:8}
+.tt-week-head,.tt-week-row{display:grid;grid-template-columns:240px repeat(var(--tt-days),minmax(96px,1fr))}
+.tt-week-head{position:sticky;top:0;z-index:4;border-bottom:1px solid var(--tt-line)}
+.tt-week-corner{position:sticky;left:0;z-index:5;display:flex;align-items:flex-end;padding:14px 18px}
+.tt-week-day{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px;padding:12px 10px;border:0;border-left:1px solid var(--tt-line);background:transparent;text-align:left;font-size:.8rem;line-height:1.4}
+.tt-week-day:hover{background:var(--tt-surface)}
+.tt-week-day .tt-mono{font-size:.68rem;color:var(--tt-muted)}
+.tt-today{background:color-mix(in srgb,var(--tt-accent) 7%,transparent)}
+.tt-week-row{border-bottom:1px solid var(--tt-line)}
+.tt-week-task{position:sticky;left:0;z-index:2;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:12px 18px;min-width:0;overflow-wrap:anywhere}
+.tt-week-task .tt-mono{font-size:.68rem;color:var(--tt-muted)}
+.tt-week-cell{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;padding:10px 6px;border-left:1px solid var(--tt-line);min-width:0}
+.tt-none{padding-left:8px;color:var(--tt-muted)}
+.tt-day-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;padding:18px 20px;border-bottom:1px solid var(--tt-line)}
+.tt-day-head h2{font-size:1.4rem}
+.tt-unknown-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid var(--tt-line);font-size:.75rem;color:var(--tt-muted)}
+.tt-unknown-chip{min-height:32px;padding:4px 10px;border:1px dashed color-mix(in srgb,currentColor 30%,transparent);border-radius:var(--tjk-radius-pill);background:transparent;font-size:.75rem}
+.tt-day-body{padding:8px 20px 20px 8px}
+.tt-band,.tt-busy{display:grid;grid-template-columns:64px minmax(0,1fr)}
+.tt-gutter{position:relative;font:.68rem/1 ui-monospace,monospace;color:var(--tt-muted);text-align:right}
+.tt-band .tt-gutter{padding:16px 10px 0 0}
+.tt-gutter span{position:absolute;right:10px}
+.tt-band-box{display:flex;flex-wrap:wrap;align-items:center;gap:14px;min-height:44px;margin:4px 0;padding:8px 14px;border-radius:var(--tjk-radius-sm);font-size:.8rem;color:var(--tt-muted)}
+.tt-band-quiet .tt-band-box{border:1px dashed var(--tt-line);background:var(--tt-surface)}
+.tt-band-outside .tt-band-box{border:1px solid var(--tt-line);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--tt-line) 6px 7px)}
+.tt-now-pill{margin-left:auto;padding:2px 8px;border-radius:var(--tjk-radius-pill);background:color-mix(in srgb,var(--tt-accent) 22%,transparent);color:var(--tjk-text,inherit);font:.68rem ui-monospace,monospace}
+.tt-busy-area{position:relative;background:repeating-linear-gradient(to bottom,transparent 0 23px,color-mix(in srgb,currentColor 4%,transparent) 23px 24px)}
+.tt-hour-line,.tt-now-line{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--tt-line);pointer-events:none}
+.tt-now-line{z-index:3;border-top-color:var(--tt-accent)}
+.tt-block{position:absolute;display:flex;flex-direction:column;gap:2px;padding:5px 10px 5px 22px;border:1px solid color-mix(in srgb,var(--tt-accent) 50%,transparent);border-radius:var(--tjk-radius-sm);background:color-mix(in srgb,var(--tt-accent) 22%,var(--tt-header-bg,#101010));text-align:left;overflow:hidden;font-size:.8rem;line-height:1.3}
+.tt-block.tt-tall{padding-top:7px;padding-bottom:7px}
+.tt-block-hot{border-color:color-mix(in srgb,var(--tt-warn) 60%,transparent);background:color-mix(in srgb,var(--tt-warn) 20%,var(--tt-header-bg,#101010))}
+.tt-block[aria-pressed=true]{z-index:2}
+.tt-block strong{font-weight:500}
+.tt-block .tt-mono{font-size:.68rem}
+.tt-block-line{display:flex;gap:8px;align-items:baseline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-agenda-content{min-width:672px}
+.tt-agenda-head{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:120px 64px minmax(0,1fr) 104px 84px 64px;column-gap:16px;padding:10px 20px;border-bottom:1px solid var(--tt-line);font:.68rem/1.5 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--tt-muted)}
+.tt-agenda-head>:nth-child(5){text-align:right}
+.tt-agenda-day{display:grid;grid-template-columns:120px minmax(0,1fr);column-gap:16px;padding:0 20px;border-bottom:1px solid var(--tt-line)}
+.tt-agenda-day:last-child{border-bottom:0}
+.tt-agenda-when{padding:12px 0}
+.tt-agenda-when-inner{position:sticky;top:50px;display:flex;flex-direction:column;gap:1px;font-size:.75rem;color:var(--tt-muted)}
+.tt-agenda-when-inner strong{font-size:.9rem;font-weight:500;color:var(--tjk-text,inherit)}
+.tt-agenda-entries{min-width:0;padding:4px 0 8px}
+.tt-agenda-now{display:flex;align-items:center;gap:10px;min-height:32px;font-size:.72rem;color:color-mix(in srgb,var(--tt-accent) 75%,currentColor)}
+.tt-agenda-now i{flex:1;height:1px;background:color-mix(in srgb,var(--tt-accent) 60%,transparent)}
+.tt-agenda-empty{margin:0;padding:10px 0;font-size:.8rem;color:var(--tt-muted)}
+.tt-agenda-row{display:grid;grid-template-columns:minmax(0,1fr) 64px;column-gap:16px;align-items:center;box-sizing:border-box;width:calc(100% + 16px);margin:0 -8px;padding:0 8px;border-top:1px solid var(--tt-line);border-radius:var(--tjk-radius-sm)}
+:not(.tt-flash)>.tt-agenda-row:hover{background:var(--tt-surface)}
+.tt-agenda-row:has(>.tt-agenda-select[aria-pressed=true]){background:color-mix(in srgb,var(--tt-accent) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tt-accent) 60%,transparent)}
+.tt-agenda-select{display:grid;grid-template-columns:64px minmax(0,1fr) 104px 84px;column-gap:16px;align-items:center;min-width:0;min-height:44px;padding:0;border:0;background:transparent;text-align:left}
+.tt-agenda-select>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt-agenda [data-col=time]{font:.8rem ui-monospace,monospace}
+.tt-agenda [data-col=name]{font-weight:500}
+.tt-agenda [data-col=category]{font-size:.8rem;color:var(--tt-muted)}
+.tt-agenda [data-col=last]{font:.75rem ui-monospace,monospace;text-align:right}
+.tt-agenda [data-col=overlaps]{display:flex;align-items:center}
+.tt-count{display:inline-flex;align-items:center;min-height:40px;margin-left:-4px;padding:0 4px;border:0;background:transparent}
+.tt-count-chip{display:inline-flex;border:1px solid color-mix(in srgb,var(--tt-warn) 55%,transparent);border-radius:5px;overflow:hidden;font:.7rem/1.6 ui-monospace,monospace}
+.tt-count-chip>*{padding:1px 6px}
+.tt-count-chip>:last-child{background:color-mix(in srgb,var(--tt-warn) 18%,transparent)}
+.tt-flash{position:relative;z-index:2;margin:0 -9px -1px;border:1px solid var(--tt-warn);border-radius:var(--tjk-radius-md);animation-duration:2.6s;animation-fill-mode:forwards}
+.tt-flash>.tt-agenda-row{width:100%;margin:0}
+.tt-flash>.tt-agenda-row:first-child{border-top-color:transparent}
+.tt-flash>.tt-agenda-row+.tt-agenda-row{border-top-color:color-mix(in srgb,var(--tt-warn) 25%,transparent)}
+.tt-lit{animation-duration:2.6s;animation-fill-mode:forwards}
+.tt-flash-0{animation-name:tt-flash-0}.tt-flash-1{animation-name:tt-flash-1}.tt-lit-0{animation-name:tt-lit-0}.tt-lit-1{animation-name:tt-lit-1}
+@keyframes tt-flash-0{0%{border-color:transparent;animation-timing-function:ease-out}6%,60%{border-color:var(--tt-warn);animation-timing-function:ease-in-out}100%{border-color:transparent}}
+@keyframes tt-flash-1{0%{border-color:transparent;animation-timing-function:ease-out}6%,60%{border-color:var(--tt-warn);animation-timing-function:ease-in-out}100%{border-color:transparent}}
+@keyframes tt-lit-0{0%{background-color:transparent;animation-timing-function:ease-out}6%,60%{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent);animation-timing-function:ease-in-out}100%{background-color:transparent}}
+@keyframes tt-lit-1{0%{background-color:transparent;animation-timing-function:ease-out}6%,60%{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent);animation-timing-function:ease-in-out}100%{background-color:transparent}}
+@media(prefers-reduced-motion:reduce){.tt-flash,.tt-lit{animation:none}.tt-lit{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent)}}
+.tt-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.tt-detail-head .tt-icon-button{margin:-10px -10px 0 0}
+.tt-when{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);overflow:hidden}
+.tt-when>div{display:flex;flex-direction:column;gap:2px;padding:12px 14px}
+.tt-when>div+div{border-left:1px solid var(--tt-line)}
+.tt-when .tt-label,.tt-when .tt-caption{font-size:.72rem;color:var(--tt-muted)}
+.tt-when .tt-caption{font-size:.68rem}
+.tt-partner{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--tt-warn) 35%,transparent);border-radius:var(--tjk-radius-md);background:color-mix(in srgb,var(--tt-warn) 8%,transparent)}
+.tt-partner>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tt-later{display:flex;justify-content:space-between;gap:12px;font:.75rem ui-monospace,monospace}
+.tt-detail-drawer{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 32px));max-width:none;height:fit-content;max-height:calc(100dvh - 48px);border:1px solid var(--tt-line);border-radius:var(--tjk-radius-lg);padding:0;color:inherit;overflow:auto;overscroll-behavior:contain;box-shadow:0 24px 64px rgba(0,0,0,.5)}
+.tt-detail-drawer::backdrop{background:rgba(0,0,0,.55)}
+@media(max-width:720px){.tt-agenda-filters,.tt-day-picker{grid-column:1/-1}}
+.tt-key-start,.tt-key-hot{width:14px;height:18px;border:1px solid color-mix(in srgb,var(--tt-accent) 50%,transparent);background:color-mix(in srgb,var(--tt-accent) 22%,transparent)}
+.tt-key-hot{border-color:color-mix(in srgb,var(--tt-warn) 60%,transparent);background:color-mix(in srgb,var(--tt-warn) 20%,transparent)}
+.tt-key-quiet{border:1px dashed var(--tt-line);background:var(--tt-surface)}
+.tt-key-outside{border:1px solid var(--tt-line);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--tt-muted) 3px 4px)}
+.tt-key-unknown{border:1px dashed color-mix(in srgb,currentColor 30%,transparent);border-radius:var(--tjk-radius-pill)}
 </style>
 <main class="tt" data-timeline aria-labelledby="tt-title">
 <header class="tt-header"><div class="tt-identity"><svg class="tt-logo" viewBox="0 0 256 256" aria-hidden="true"><path fill="currentColor" d="M31.54 97.08A104 104 0 1 1 222.07 176a12 12 0 0 1-20.79-12A80 80 0 1 0 54.73 103.29a12 12 0 0 1-23.19-6.21ZM123 76v40a9 9 0 0 0 18 0V76a9 9 0 0 0-18 0Zm4.5 47.79 38.11 22a9 9 0 0 0 9-15.58l-38.11-22a9 9 0 0 0-9 15.58ZM30 140h72a14 14 0 0 1 0 28H30a14 14 0 0 1 0-28Zm24 56h140a14 14 0 0 1 0 28H54a14 14 0 0 1 0-28Z"/></svg><span>Task Timeline</span></div><div class="tt-actions"><span class="tt-mono tt-generated" data-generated>Loading…</span><button type="button" class="tt-refresh raised" data-action="refresh" data-refresh><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span data-refresh-label>Refresh timeline</span></button></div></header>
@@ -253,14 +313,36 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 <div class="tt-summary-card tt-running-card"><span class="tt-eyebrow">Running now</span><div data-running></div><span class="tt-small tt-muted" data-running-empty>No tasks running</span></div>
 </section>
 <div data-body hidden><div class="tt-layout"><div class="tt-main">
-<div class="tt-toolbar"><div class="tt-segment" role="group" aria-label="View"><button type="button" data-action="view" data-id="week" data-focus-key="view:week" aria-pressed="true">Week</button><button type="button" data-action="view" data-id="agenda" data-focus-key="view:agenda" aria-pressed="false">Agenda</button></div><div class="tt-group-controls" data-group-controls><span class="tt-group-picker"><select class="tt-group-select" data-group-select data-focus-key="group-select" aria-label="Group by"><option value="category">Category</option><option value="time">Start time</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="tt-muted">Group by</span><div class="tt-segment" role="group" aria-label="Group by"><button type="button" data-action="group" data-id="category" data-focus-key="group:category" aria-pressed="true">Category</button><button type="button" data-action="group" data-id="time" data-focus-key="group:time" aria-pressed="false">Start time</button></div></div></div>
-<section data-week-shell><div class="tt-shell"><div class="tt-panel tt-scroll" data-week tabindex="0" aria-label="Week timeline, scrollable"><div class="tt-week-content" data-week-content></div></div></div><section class="tt-legend" aria-labelledby="tt-legend-title"><h3 id="tt-legend-title" class="tt-eyebrow">Timeline key</h3><ul>
-<li><i class="tt-key" aria-hidden="true"></i><span><strong>Projected start</strong><span>Bar length uses the last recorded run.</span></span></li>
-<li><i class="tt-key tt-key-overlap" aria-hidden="true">!</i><span><strong>Overlap indicator</strong><span>Select a task to see its overlap partners.</span></span></li>
-<li><i class="tt-key tt-key-pin" aria-hidden="true"></i><span><strong>Short or unknown duration</strong><span>A start marker; see details for the recorded duration.</span></span></li>
-<li><i class="tt-key tt-key-hatch" aria-hidden="true"></i><span><strong>Outside this range</strong><span>Hatching marks time beyond the requested range.</span></span></li>
-</ul></section></section>
-<section data-agenda-shell hidden><div class="tt-shell"><div class="tt-panel tt-scroll tt-agenda" data-agenda tabindex="0" aria-label="Agenda, scrollable"><div data-agenda-content></div></div></div></section>
+<div class="tt-toolbar"><div class="tt-segment tt-view-switcher" role="group" aria-label="View"><button type="button" data-action="view" data-id="day" data-focus-key="view:day" aria-pressed="false">Day</button><button type="button" data-action="view" data-id="week" data-focus-key="view:week" aria-pressed="true">Week</button><button type="button" data-action="view" data-id="agenda" data-focus-key="view:agenda" aria-pressed="false">Agenda</button></div><div class="tt-day-picker" data-day-picker hidden></div><div class="tt-group-controls" data-group-controls><span class="tt-group-picker"><select class="tt-group-select" data-group-select data-focus-key="group-select" aria-label="Group by"><option value="category">Category</option><option value="time">Start time</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="tt-muted">Group by</span><div class="tt-segment" role="group" aria-label="Group by"><button type="button" data-action="group" data-id="category" data-focus-key="group:category" aria-pressed="true">Category</button><button type="button" data-action="group" data-id="time" data-focus-key="group:time" aria-pressed="false">Start time</button></div></div><div class="tt-agenda-filters" data-agenda-filters role="group" aria-label="Filter agenda" hidden></div></div>
+<section data-day-shell hidden><div class="tt-shell"><div class="tt-panel tt-cal">
+<header class="tt-day-head" data-day-head></header>
+<div class="tt-unknown-row" data-day-unknown></div>
+<div class="tt-day-body" data-day-content></div>
+<section class="tt-legend" aria-labelledby="tt-legend-day"><h3 id="tt-legend-day" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a block to see its details.</p><div class="tt-legend-keys">
+<span><i class="tt-swatch tt-key-start" aria-hidden="true"></i>Projected start; height is the last recorded run</span>
+<span><i class="tt-swatch tt-key-hot" aria-hidden="true"></i>Overlaps another task</span>
+<span><i class="tt-swatch tt-key-quiet" aria-hidden="true"></i>Quiet hours, folded</span>
+<span><i class="tt-swatch tt-key-outside" aria-hidden="true"></i>Outside the forecast range</span>
+<span><i class="tt-swatch tt-key-unknown" aria-hidden="true"></i>Time unknown</span>
+</div></section>
+</div></div></section>
+<section data-week-shell><div class="tt-shell"><div class="tt-panel tt-cal">
+<div class="tt-scroll" data-week tabindex="0" aria-label="Week schedule, scrollable"><div class="tt-week-content" data-week-content></div></div>
+<section class="tt-legend" aria-labelledby="tt-legend-week"><h3 id="tt-legend-week" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a day heading to open Day view.</p><div class="tt-legend-keys">
+<span><i class="tt-chip" aria-hidden="true"><span>03:00</span></i>Projected start, server time</span>
+<span><i class="tt-chip tt-chip-hot" aria-hidden="true"><span class="tt-mark">!</span><span>03:00</span></i>Overlaps another task</span>
+<span><i class="tt-none" aria-hidden="true">–</i>No start that day</span>
+<span><i class="tt-swatch tt-today" aria-hidden="true"></i>Today; the first and last days are partial</span>
+</div></section>
+</div></div></section>
+<section data-agenda-shell hidden><div class="tt-shell"><div class="tt-panel tt-cal">
+<div class="tt-scroll tt-agenda" data-agenda tabindex="0" aria-label="Agenda, scrollable"><div class="tt-agenda-content" data-agenda-content></div></div>
+<section class="tt-legend" aria-labelledby="tt-legend-agenda"><h3 id="tt-legend-agenda" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a row to see its details.</p><div class="tt-legend-keys">
+<span><i class="tt-count-chip" aria-hidden="true"><span class="tt-mark">!</span><span>3</span></i>Runs at the same time as this many tasks; select it to highlight them</span>
+<span><i class="tt-none" aria-hidden="true">–</i>No overlap</span>
+<span>Last run is the most recent recorded duration, not an average.</span>
+</div></section>
+</div></div></section>
 
 <section class="tt-off-section" data-off-section aria-labelledby="tt-off-title">
 <header class="tt-off-header"><div><h2 id="tt-off-title">Not on the calendar</h2><p class="tt-muted">Sources without a dated prediction, grouped by status.</p></div><div class="tt-off-actions"><button type="button" class="tt-icon-button" data-action="off-toggle" data-focus-key="off-toggle" aria-expanded="true" aria-controls="tt-off-contents" aria-label="Collapse not on the calendar" title="Collapse not on the calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></header>
@@ -268,6 +350,6 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 </div><aside class="tt-shell tt-inspector" aria-label="Selected task details"><div class="tt-panel tt-detail" data-detail></div></aside></div>
 
 </div>
-<dialog class="tt-detail-drawer" data-detail-drawer aria-labelledby="tt-drawer-title"><header class="tt-drawer-header"><h2 id="tt-drawer-title">Task details</h2><button type="button" class="tt-icon-button" data-action="close-details" aria-label="Close task details" title="Close task details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header><div class="tt-detail" data-detail-drawer-content></div></dialog>
+<dialog class="tt-detail-drawer" data-detail-drawer aria-labelledby="tt-drawer-title"><div class="tt-detail" data-detail-drawer-content></div></dialog>
 </main>
 </div></div>

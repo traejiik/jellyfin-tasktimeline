@@ -99,10 +99,53 @@ async function checkContrast(page, root) {
             assert.equal(await root.locator('[role=tab][aria-selected=true]').getAttribute('data-id'), reason);
         }
         const native = await page.evaluate(() => window.ApiClient.getScheduledTasks());
-        assert.equal(await root.locator('.tt-task-row').count(), native.length);
+        assert.equal(await root.locator('.tt-week-row').count(), native.length);
+        const weekDays = await root.locator('.tt-week-day').count();
+        assert.ok(weekDays >= 7 && weekDays <= 9, `Week shows 7 to 9 days, saw ${weekDays}`);
+        const firstChip = root.locator('[data-week-content] .tt-chip').first();
+        if (await firstChip.count()) {
+            assert.match(await firstChip.getAttribute('aria-label'), / at .*last run /);
+            await firstChip.click();
+            assert.equal(await firstChip.getAttribute('aria-pressed'), 'true');
+        }
+        assert.equal(await root.locator('[data-detail] > :first-child').getAttribute('class'), 'tt-detail-head');
+        await root.locator('.tt-week-day').first().click();
+        await root.locator('[data-day-shell]').waitFor({ state: 'visible' });
+        const switcherHeight = (await root.locator('.tt-view-switcher').boundingBox()).height;
+        assert.ok((await root.locator('.tt-day-pick').first().boundingBox()).height <= switcherHeight + 1, 'Day picker is no taller than the view switcher');
+        assert.equal(await root.locator('.tt-day-pick[aria-pressed=true]').count(), 1);
+        const block = root.locator('.tt-block').first();
+        if (await block.count()) {
+            await block.click();
+            assert.equal(await block.getAttribute('aria-pressed'), 'true');
+            const inside = await block.evaluate(el => { const b = el.getBoundingClientRect(), g = el.parentElement.getBoundingClientRect(); return b.left >= g.left && b.right <= g.right; });
+            assert.ok(inside, 'Day blocks stay inside their grid');
+        }
+        await root.locator('.tt-day-pick').last().click();
+        assert.equal(await root.locator('.tt-day-pick').last().getAttribute('aria-pressed'), 'true');
+        await root.getByRole('button', { name: 'Week', exact: true }).click();
         await root.getByRole('button', { name: 'Agenda', exact: true }).click();
         await root.locator('[data-agenda-shell]').waitFor({ state: 'visible' });
-        const agenda = root.locator('.tt-agenda-item').first();
+        const agendaPanel = root.locator('[data-agenda]');
+        assert.ok(await agendaPanel.evaluate(el => el.scrollWidth <= el.clientWidth), 'Agenda has no horizontal overflow at 1440px');
+        const offsets = await root.evaluate(r => {
+            const head = [...r.querySelectorAll('.tt-agenda-head > *')].slice(1).map(c => Math.round(c.getBoundingClientRect().left));
+            const row = r.querySelector('.tt-agenda-row');
+            return row ? [head, [...row.querySelectorAll('[data-col]')].map(c => Math.round(c.getBoundingClientRect().left))] : null;
+        });
+        if (offsets) assert.deepEqual(offsets[1], offsets[0], 'Agenda columns align with their headers');
+        const count = root.locator('.tt-count').first();
+        if (await count.count()) {
+            await count.click();
+            await root.locator('.tt-flash').waitFor();
+            const phase = await root.locator('.tt-flash').getAttribute('class');
+            await root.locator('.tt-count').first().click();
+            assert.notEqual(await root.locator('.tt-flash').getAttribute('class'), phase, 'Each click restarts the highlight');
+        }
+        await root.getByRole('button', { name: '! Overlaps only', exact: true }).click();
+        assert.equal(await root.locator('.tt-agenda-row:not(:has(.tt-count))').count(), 0);
+        await root.getByRole('button', { name: '! Overlaps only', exact: true }).click();
+        const agenda = root.locator('.tt-agenda-select').first();
         if (await agenda.count()) await agenda.click();
         const selected = await root.locator('[data-detail] h2').innerText();
         await root.getByRole('button', { name: 'Refresh timeline', exact: true }).click();
@@ -114,25 +157,6 @@ async function checkContrast(page, root) {
         await root.getByRole('button', { name: 'Category', exact: true }).click();
         const group = root.locator('.tt-category').first();
         await group.click(); assert.equal(await group.getAttribute('aria-expanded'), 'false'); await group.click();
-        const undated = root.locator('.tt-undated-label').first();
-        if (await undated.count()) {
-            const panel = root.locator('[data-week]');
-            const position = () => undated.evaluate(label => {
-                const text = label.getBoundingClientRect(), band = label.parentElement.getBoundingClientRect();
-                const scroll = document.querySelector('[data-week]').getBoundingClientRect();
-                return { left: text.left - scroll.left, center: text.top + text.height / 2 - band.top - band.height / 2,
-                    width: band.width, trackWidth: label.parentElement.parentElement.getBoundingClientRect().width };
-            });
-            await panel.evaluate(el => { el.scrollLeft = 0; });
-            const before = await position();
-            await panel.evaluate(el => { el.scrollLeft = el.scrollWidth; });
-            assert.ok(await panel.evaluate(el => el.scrollLeft > 0));
-            const after = await position();
-            assert.ok(Math.abs(after.left - before.left) < 1, 'Undated text must stay beside the sticky task column');
-            assert.ok(Math.abs(after.center) < 1, 'Undated text must be vertically centered');
-            assert.equal(after.width, after.trackWidth);
-            await panel.evaluate(el => { el.scrollLeft = 0; });
-        }
         for (const width of [820, 430]) {
             await page.setViewportSize({ width, height: 1180 });
             assert.equal(await root.locator('[data-action="open-details"]').count(), 0);
@@ -150,9 +174,13 @@ async function checkContrast(page, root) {
                 assert.equal(await select.inputValue(), 'time');
                 await select.selectOption('category');
             }
-            const task = root.locator('.tt-task-name').first();
+            const task = root.locator('[data-week-content] [data-action="select-start"]').first();
             await task.click();
-            await root.locator('[data-detail-drawer][open]').waitFor();
+            const dialog = root.locator('[data-detail-drawer][open]');
+            await dialog.waitFor();
+            const box = await dialog.boundingBox();
+            assert.ok(Math.abs(box.x + box.width / 2 - width / 2) <= 1, 'Details popup is centred');
+            assert.ok(box.width <= Math.min(440, width - 32) + 1);
             await root.getByRole('button', { name: 'Close task details', exact: true }).click();
             assert.ok(await task.evaluate(el => document.activeElement === el));
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -193,7 +221,7 @@ async function checkContrast(page, root) {
         assert.equal(await root.locator('img').count(), 0);
         assert.equal(await root.locator('[data-overlap-count]').innerText(), '1');
         assert.equal(await root.locator('[data-off-count]').innerText(), '2');
-        assert.equal(await root.locator('.tt-overlap').count(), 2);
+        assert.equal(await root.locator('[data-week-content] .tt-chip-hot').count(), 2);
         await page.waitForFunction(() => ['awaiting-live', 'live'].includes(document.querySelector('[data-timeline]').dataset.liveStatus));
         await root.locator('[data-notice]').evaluate(el => { window.timelineStatusMutations = 0; window.timelineStatusObserver = new MutationObserver(() => window.timelineStatusMutations++); window.timelineStatusObserver.observe(el, { childList: true, subtree: true, characterData: true }); });
         await page.evaluate(() => window.timelineReceiver({ Data: [{ Id: 'a', State: 'Running', CurrentProgressPercentage: 0 }, { Id: 'b', State: 'Running', CurrentProgressPercentage: null }] }));
@@ -205,7 +233,7 @@ async function checkContrast(page, root) {
         await page.evaluate(() => window.timelineReceiver({ Data: [{ Id: 'a', State: 'Running', CurrentProgressPercentage: 25 }, { Id: 'b', State: 'Running', CurrentProgressPercentage: null }] }));
         assert.equal(await page.evaluate(() => window.timelineStatusMutations), announcements, 'Progress ticks must not repeatedly mutate the live status region');
         await page.evaluate(() => window.timelineStatusObserver.disconnect());
-        await root.locator('.tt-mark').first().focus();
+        await root.locator('[data-week-content] .tt-chip-hot').first().focus();
         await page.keyboard.press('Enter');
         assert.match(await root.locator('[data-detail]').innerText(), /Same start/);
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -214,14 +242,14 @@ async function checkContrast(page, root) {
         await root.getByRole('button', { name: 'Refresh timeline', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('[data-timeline]').dataset.forecastStatus === 'stale');
         assert.equal(await root.locator('[data-overlap-count]').innerText(), '1');
-        assert.ok(await root.locator('.tt-mark').count());
+        assert.ok(await root.locator('[data-week-content] .tt-chip').count());
         mode = 'fixture';
         await root.getByRole('button', { name: 'Refresh timeline', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('[data-timeline]').dataset.forecastStatus === 'ready');
         await page.setViewportSize({ width: 390, height: 844 });
         await root.getByRole('button', { name: 'Agenda', exact: true }).click();
         assert.ok(await root.locator('[data-agenda-shell]').isVisible());
-        await root.locator('.tt-agenda-item').first().click();
+        await root.locator('.tt-agenda-select').first().click();
         await root.locator('[data-detail-drawer][open]').waitFor();
         assert.ok(await root.locator('.tt-inspector').isHidden());
         await page.keyboard.press('Escape');
@@ -241,7 +269,7 @@ async function checkContrast(page, root) {
                 await new Promise((resolve, reject) => { link.onload = resolve; link.onerror = reject; link.href = link.href.replace('/dark/', '/light/'); });
             });
             await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-            const colors = await root.evaluate(el => ({ header: getComputedStyle(el.querySelector('.tt-week-header')).backgroundColor, background: getComputedStyle(document.querySelector('.backgroundContainer')).backgroundColor }));
+            const colors = await root.evaluate(el => ({ header: getComputedStyle(el.querySelector('.tt-week-head')).backgroundColor, background: getComputedStyle(document.querySelector('.backgroundContainer')).backgroundColor }));
             assert.equal(colors.header, colors.background);
             assert.ok(Number(colors.background.match(/\d+/)[0]) > 200, `Expected a light host background: ${colors.background}`);
             await checkContrast(page, root);
@@ -252,7 +280,7 @@ async function checkContrast(page, root) {
         mode = 'empty';
         await root.getByRole('button', { name: 'Refresh timeline', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('[data-timeline]').dataset.forecastStatus === 'ready' && document.querySelector('[data-detail]').textContent.includes('Select a task'));
-        assert.equal(await root.locator('.tt-mark').count(), 0);
+        assert.equal(await root.locator('[data-week-content] .tt-chip').count(), 0);
         assert.equal(await root.locator('[data-next-time]').innerText(), 'No dated starts');
         mode = 'failure';
         await page.reload();
