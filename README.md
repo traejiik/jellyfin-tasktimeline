@@ -7,16 +7,17 @@
 
 Visualise scheduled tasks on a timeline inside Jellyfin's administration dashboard.
 
-The plugin provides a read-only week timeline and agenda in Jellyfin’s dashboard, with category grouping, task details, overlap indicators and native live progress. Its administrator-only forecast API projects daily/weekly rules over the next week and keeps uncertain timing visible. Editing and restore are planned features.
+The plugin provides a read-only calendar in Jellyfin’s dashboard, with Day, Week and Agenda views, with category grouping, task details, overlap indicators and native live progress. Its administrator-only forecast API projects daily/weekly rules over the next week and keeps uncertain timing visible. Editing and restore are planned features.
 
 ## Features
 
-- Week timeline and agenda views, with category grouping or start-time ordering in the week view.
+- Day, Week and Agenda views. Day shows one day as an hour timeline, Week shows Monday to Sunday with one row per task, and Agenda lists starts by day with category and overlaps-only filters.
+- Category grouping or start-time ordering in the Week view.
 - Seven-day forecasts for daily and weekly triggers, with event-based sources and unknown timing listed separately.
 - Read-only overlap indicators, using the last recorded run to estimate task durations.
 - Live task state and task-reported progress, with an indeterminate indicator when no percentage is available.
-- Task details showing configured triggers, the last recorded result, upcoming starts and overlap partners.
-- Responsive layouts with a desktop inspector, a task-details drawer on smaller screens and styling that follows the active dashboard theme.
+- Details for each selected start: when it starts, its overlap partners, later starts this week, configured triggers and the last recorded result.
+- Responsive layouts with a desktop inspector, a centred details popup on smaller screens and styling that follows the active dashboard theme.
 
 Forecasts are projections, not execution guarantees. Jellyfin remains responsible for running tasks and configuring their triggers.
 

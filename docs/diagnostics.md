@@ -78,4 +78,4 @@ CI runs the lifecycle tests and builds/formats both the ordinary and diagnostic 
 
 On both servers, the browser observed real reported progress, task completion, an indeterminate running state, offline/online recovery, socket-only reconnection with a new snapshot, three navigation cycles with exactly one page subscription and no new socket connections, and continued native updates to another task subscriber after this page left. The controlled tasks finished before the test ended. No existing task triggers were intentionally edited and no non-diagnostic task was manually started; restarting Jellytest ran its normal startup jobs.
 
-The diagnostic build remains installed on Jellytest for manual inspection. These checks establish the live-update integration on the two tested versions, not a guarantee about future Jellyfin client internals. See [UI behavior](ui.md) for the normal product page.
+These checks establish the live-update integration on the two tested versions, not a guarantee about future Jellyfin client internals. See the [README features](../README.md#features) for the normal product page.
