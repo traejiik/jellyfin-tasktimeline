@@ -103,6 +103,8 @@ async function checkContrast(page, root) {
         assert.equal(await root.locator('.tt-week-day').count(), 7, 'Week shows one column per weekday');
         assert.match(await root.locator('.tt-week-day strong').first().textContent(), /^Mon/);
         assert.equal(await root.locator('.tt-week-day.tt-today').count(), 1);
+        const segment = await root.locator('.tt-view-switcher [aria-pressed=true]').evaluate(el => getComputedStyle(el).borderTopStyle);
+        assert.equal(segment, 'solid', 'The pressed view is outlined like the family switcher');
         const firstChip = root.locator('[data-week-content] .tt-chip').first();
         if (await firstChip.count()) {
             assert.match(await firstChip.getAttribute('aria-label'), / at .*last run /);
@@ -127,6 +129,8 @@ async function checkContrast(page, root) {
         await root.getByRole('button', { name: 'Week', exact: true }).click();
         await root.getByRole('button', { name: 'Agenda', exact: true }).click();
         await root.locator('[data-agenda-shell]').waitFor({ state: 'visible' });
+        const filtersLeft = (await root.locator('[data-agenda-filters]').boundingBox()).x;
+        assert.ok(Math.abs(filtersLeft - (await root.locator('.tt-view-switcher').boundingBox()).x) <= 1, 'Agenda filters start at the left edge');
         const agendaPanel = root.locator('[data-agenda]');
         assert.ok(await agendaPanel.evaluate(el => el.scrollWidth <= el.clientWidth), 'Agenda has no horizontal overflow at 1440px');
         const offsets = await root.evaluate(r => {
@@ -143,9 +147,9 @@ async function checkContrast(page, root) {
             await root.locator('.tt-count').first().click();
             assert.notEqual(await root.locator('.tt-flash').getAttribute('class'), phase, 'Each click restarts the highlight');
         }
-        await root.getByRole('button', { name: '! Overlaps only', exact: true }).click();
+        await root.getByRole('button', { name: 'Overlaps only', exact: true }).click();
         assert.equal(await root.locator('.tt-agenda-row:not(:has(.tt-count))').count(), 0);
-        await root.getByRole('button', { name: '! Overlaps only', exact: true }).click();
+        await root.getByRole('button', { name: 'Overlaps only', exact: true }).click();
         const agenda = root.locator('.tt-agenda-select').first();
         if (await agenda.count()) await agenda.click();
         const selected = await root.locator('[data-detail] h2').innerText();
@@ -256,6 +260,20 @@ async function checkContrast(page, root) {
         await page.keyboard.press('Escape');
         assert.ok(await root.locator('[data-detail-drawer]').isHidden());
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        const phone = await root.evaluate(r => {
+            const top = s => Math.round(r.querySelector(s).getBoundingClientRect().top);
+            const filters = r.querySelector('[data-agenda-filters]');
+            return { identity: top('.tt-identity'), refresh: top('.tt-refresh'), generated: r.querySelector('.tt-generated').getClientRects().length, filtersOneLine: filters.scrollHeight <= filters.clientHeight + 6 };
+        });
+        assert.equal(phone.identity, phone.refresh, 'Refresh sits beside the plugin name on a phone');
+        assert.equal(phone.generated, 0, 'The updated time is hidden on a phone');
+        assert.ok(phone.filtersOneLine, 'Agenda filters keep one scrolling line on a phone');
+        await root.getByRole('button', { name: 'Week', exact: true }).click();
+        assert.ok(await root.locator('[data-week]').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'All seven weekdays fit a phone');
+        await root.getByRole('button', { name: 'Day', exact: true }).click();
+        const unknownRow = root.locator('[data-day-unknown]');
+        if (await unknownRow.isVisible()) assert.equal(await unknownRow.evaluate(el => getComputedStyle(el).flexWrap), 'nowrap');
+        await root.getByRole('button', { name: 'Agenda', exact: true }).click();
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path: path.join(output, `synthetic-${info.Version}-mobile.png`), fullPage: true });
         await context.setOffline(true);

@@ -234,6 +234,50 @@ export default function (view) {
             }
         }
     }
+    // Collapsed, the unknown-timing chips keep to two lines and the second ends in "+N more".
+    // Where the row scrolls sideways (narrow screens) every chip shows and the toggle is not needed.
+    let unknownWidth = 0;
+    function fitUnknown() {
+        const row = q('[data-day-unknown]'), more = row.querySelector('[data-action="unknown-toggle"]');
+        unknownWidth = row.clientWidth;
+        if (!more || row.hidden || !row.getClientRects().length) return;
+        const chips = [...row.querySelectorAll('.tt-unknown-chip:not(.tt-unknown-more)')];
+        for (const chip of chips) chip.hidden = false;
+        more.hidden = true;
+        if (getComputedStyle(row).flexWrap === 'nowrap') return;
+        const middle = element => element.offsetTop + element.offsetHeight / 2;
+        const lines = [];
+        for (const chip of chips) if (!lines.some(line => Math.abs(line - middle(chip)) < 8)) lines.push(middle(chip));
+        if (lines.length <= 2) return;
+        more.hidden = false;
+        if (state.unknownExpanded) return;
+        const second = lines.sort((a, b) => a - b)[1];
+        for (let shown = chips.filter(chip => middle(chip) <= second + 8).length; shown >= 0; shown--) {
+            chips.forEach((chip, index) => { chip.hidden = index >= shown; });
+            more.textContent = `+${chips.length - shown} more`;
+            if (middle(more) <= second + 8) break;
+        }
+    }
+    // A sideways strip fades at an edge only while more of it lies past that edge.
+    function edgeFade(strip) {
+        const rest = strip.scrollWidth - strip.clientWidth;
+        strip.style.setProperty('--tt-fade-start', strip.scrollLeft > 1 ? '32px' : '0px');
+        strip.style.setProperty('--tt-fade-end', strip.scrollLeft < rest - 1 ? '32px' : '0px');
+    }
+    // The day strip is rebuilt on every render: keep its scroll position and keep the chosen day in view.
+    let dayPicksScroll = 0;
+    function placeDayPicks() {
+        const picks = q('.tt-day-picks'), pick = picks?.querySelector('[aria-pressed="true"]');
+        if (!picks || !picks.getClientRects().length) return;
+        picks.scrollLeft = dayPicksScroll;
+        if (pick) {
+            const strip = picks.getBoundingClientRect(), chosen = pick.getBoundingClientRect();
+            if (chosen.left < strip.left + 32) picks.scrollLeft -= strip.left + 32 - chosen.left;
+            else if (chosen.right > strip.right - 32) picks.scrollLeft += chosen.right - strip.right + 32;
+        }
+        dayPicksScroll = picks.scrollLeft;
+        edgeFade(picks);
+    }
     function renderDay() {
         const model = state.model, axis = model.axis, days = state.days;
         const index = Math.max(0, days.findIndex(d => d.key === state.dayKey)), day = days[index];
@@ -245,7 +289,9 @@ export default function (view) {
             svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); line.setAttribute('d', path); svg.append(line); control.append(svg);
             return control;
         };
+        dayPicksScroll = q('.tt-day-picks')?.scrollLeft ?? dayPicksScroll;
         const picks = node('div', 'tt-day-picks');
+        picks.addEventListener('scroll', () => edgeFade(picks), { passive: true });
         for (const d of days) {
             const pick = button('', 'pick-day', d.key, 'tt-day-pick');
             pick.setAttribute('aria-pressed', String(d.key === day.key));
@@ -263,14 +309,14 @@ export default function (view) {
         const unknown = q('[data-day-unknown]'); unknown.replaceChildren();
         unknown.hidden = !model.offCalendar.length;
         if (model.offCalendar.length) unknown.append(node('span', '', 'May also run, time unknown:'));
-        const shown = state.unknownExpanded ? model.offCalendar : model.offCalendar.slice(0, 6);
-        for (const source of shown) {
+        for (const source of model.offCalendar) {
             const chip = taskControl(`${source.task?.name ?? 'Unknown task'} · ${source.summary}`, source.taskId, 'tt-unknown-chip');
             chip.dataset.focusKey = `unknown:${source.taskId}:${source.summary}`;
             unknown.append(chip);
         }
-        if (model.offCalendar.length > 6) {
-            const more = button(state.unknownExpanded ? 'Show fewer' : `Show all ${model.offCalendar.length}`, 'unknown-toggle', undefined, 'tt-fold');
+        if (model.offCalendar.length) {
+            const more = button(state.unknownExpanded ? 'Show fewer' : 'More', 'unknown-toggle', undefined, 'tt-unknown-chip tt-unknown-more');
+            more.dataset.focusKey = 'unknown-toggle';
             more.setAttribute('aria-expanded', String(Boolean(state.unknownExpanded)));
             unknown.append(more);
         }
@@ -324,7 +370,9 @@ export default function (view) {
             pill.setAttribute('aria-pressed', String(state.agendaCategory === category));
             host.append(pill);
         }
-        const overlaps = button('! Overlaps only', 'agenda-overlaps', undefined, 'tt-pill tt-pill-warn');
+        const overlaps = button('', 'agenda-overlaps', undefined, 'tt-pill tt-pill-warn');
+        overlaps.dataset.focusKey = 'agenda-overlaps';
+        overlaps.append(hidden(node('span', 'tt-warn-dot', '!')), document.createTextNode('Overlaps only'));
         overlaps.setAttribute('aria-pressed', String(state.agendaOverlapsOnly));
         host.append(overlaps);
     }
@@ -528,6 +576,7 @@ export default function (view) {
         if (state.view !== 'week') q('[data-week-content]').replaceChildren();
         if (state.view !== 'agenda') { q('[data-agenda-content]').replaceChildren(); q('[data-agenda-filters]').replaceChildren(); }
         for (const view of ['day', 'week', 'agenda']) q(`[data-${view}-shell]`).hidden = state.view !== view;
+        if (state.view === 'day') { fitUnknown(); placeDayPicks(); }
         q('[data-group-controls]').hidden = state.view !== 'week'; q('[data-day-picker]').hidden = state.view !== 'day'; q('[data-agenda-filters]').hidden = state.view !== 'agenda';
         root.querySelectorAll('[data-action="view"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.view)));
         root.querySelectorAll('[data-action="group"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.groupBy)));
@@ -643,6 +692,12 @@ export default function (view) {
     }, { signal: events.signal });
     drawer.addEventListener('click', event => { if (event.target === drawer) drawer.close(); }, { signal: events.signal });
     compact.addEventListener('change', event => { if (!event.matches && drawer.open) drawer.close(); }, { signal: events.signal });
+    const dayResize = new ResizeObserver(() => {
+        if (q('[data-day-unknown]').clientWidth !== unknownWidth) fitUnknown();
+        const picks = q('.tt-day-picks'); if (picks) edgeFade(picks);
+    });
+    dayResize.observe(q('[data-day-unknown]')); dayResize.observe(q('[data-day-picker]'));
+    events.signal.addEventListener('abort', () => dayResize.disconnect());
     root.addEventListener('click', event => {
         const control = event.target.closest('button[data-action]');
         if (!control || !root.contains(control)) return;
