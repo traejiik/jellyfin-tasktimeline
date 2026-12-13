@@ -2,7 +2,7 @@
 
 Task Timeline is a public Jellyfin administration plugin, initially developed and tested on the owner's Jellytest server. Public releases provide convenient catalog installation and updates on the owner's server as well as other users' servers.
 
-The first functional release provides a read-only view of scheduled work. Jellyfin remains responsible for execution and trigger configuration. The dashboard offers a week timeline and agenda, category grouping or first-start ordering, task details and a separate list of undated sources.
+The first functional release provides a read-only view of scheduled work. Jellyfin remains responsible for execution and trigger configuration. The dashboard offers Day, Week and Agenda views, category grouping or first-start ordering, task details and a separate list of undated sources.
 
 Forecasts must distinguish deterministic projections, estimates, and event-based triggers. Startup events cannot be presented as known future timestamps. Last recorded duration must not be mislabeled as a historical average.
 
