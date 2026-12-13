@@ -52,21 +52,24 @@
 .tt-mono{font-family:ui-monospace,monospace;font-size:.75rem}
 .tt-muted,.tt-reason{color:var(--tt-muted)}
 .tt-small{font-size:.8rem}
-.tt-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:24px;border-bottom:1px solid var(--tt-line)}
-.tt-header>*{min-height:44px}
+.tt-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tt-line)}
+.tt-header>*{min-height:28px}
 .tt-identity,.tt-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tt-identity{font-size:1rem}
 .tt-logo{width:28px;height:28px}
-.tt-intro{padding:32px 0;max-width:760px}
-.tt-intro h1{margin:14px 0}
+.tt-intro{padding:20px 0 32px;max-width:760px}
+.tt-intro h1{margin:0 0 14px}
 .tt-intro p{color:var(--tt-muted);font-size:.95rem;max-width:66ch}
 .tt-tag{display:inline-flex;align-items:center;padding:2px 9px;min-height:23px;border-radius:var(--tjk-radius-pill);font-size:.65rem;letter-spacing:.04em;background:var(--tt-raised);line-height:1.5}
 .tt-blue{color:inherit;background:color-mix(in srgb,var(--tt-accent) 15%,transparent)}
 .tt-warn{background:color-mix(in srgb,var(--tt-warn) 18%,transparent);color:inherit}
 .tt-event{background:color-mix(in srgb,#e8c468 16%,transparent)}
 .tt-tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.tt-refresh svg{width:18px;height:18px;flex:0 0 18px}
-.tt-refresh{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:8px 16px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-raised)}
+/* Top bar button: no taller than the 28px logo; its hit area still reaches 44px. */
+.tt-refresh svg{width:16px;height:16px;flex:0 0 16px}
+.tt-refresh{position:relative;display:inline-flex;align-items:center;gap:8px;box-sizing:border-box;min-height:28px;padding:0 12px;line-height:1;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-raised)}
+.tt-refresh::before{content:"";position:absolute;inset:-8px 0}
+.tt .tt-refresh{font-size:.875rem}
 .tt-notice{font-size:.8rem;margin-top:12px!important;padding:10px 12px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);color:var(--tt-muted)}
 .tt-zone-warning{border:1px solid var(--tt-line);padding:12px;margin-top:12px}
 .tt-summary{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:32px}
@@ -127,7 +130,7 @@
 .tt-detail{display:flex;padding:20px}
 .tt-off-item{align-items:flex-start}
 .tt-off-item>.tt-tag{white-space:normal;text-align:center;max-width:100px}
-.tt-intro{padding:24px 0}
+.tt-intro{padding:16px 0 24px}
 }
 @media(prefers-reduced-motion:no-preference){.tt button{transition:background-color 150ms ease-out}
 .tt{animation:tt-enter 250ms ease-out}
@@ -319,7 +322,8 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 /* Phone header: one line, the refresh button keeps only its icon. */
 .tt-header{flex-wrap:nowrap;align-items:center}
 .tt-generated{display:none}
-.tt-refresh{position:relative;width:44px;padding:0;justify-content:center}
+.tt-refresh{width:28px;padding:0;justify-content:center}
+.tt-refresh::before{inset:-8px}
 .tt-refresh [data-refresh-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Phone Day view: the unknown-timing chips keep one line and scroll sideways. */
 .tt-unknown-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-inline:16px}
