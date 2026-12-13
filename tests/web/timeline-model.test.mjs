@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -105,4 +105,153 @@ test('Idle describes execution, not disabled scheduling', () => {
     assert.equal(taskStateLabel('Idle'), 'Not running');
     assert.equal(taskStateLabel('Running'), 'Running');
     assert.equal(taskStateLabel('Cancelling'), 'Cancelling');
+});
+
+test('occurrences carry their API partners only', () => {
+    const model = buildTimelineModel(forecastFixture());
+    assert.deepEqual(model.occurrences[0].partners.map(o => o.occurrenceId), ['o1']);
+    assert.deepEqual(model.occurrences[1].partners.map(o => o.occurrenceId), ['o0']);
+    const empty = forecastFixture(); empty.overlaps = [];
+    assert.deepEqual(buildTimelineModel(empty).occurrences[0].partners, []);
+});
+
+test('day summaries mark partial days, today and per-day pairs', () => {
+    const model = buildTimelineModel(forecastFixture(), { now: Date.parse('2026-11-10T11:00:00Z') });
+    const days = summarizeDays(model);
+    assert.equal(days.length, 8);
+    assert.equal(days[0].from, Date.parse('2026-11-10T10:00:00Z'));
+    assert.equal(days[0].until, null);
+    assert.equal(days.at(-1).until, Date.parse('2026-11-17T10:00:00Z'));
+    assert.equal(days[0].occurrences.length, 2);
+    assert.equal(days[0].overlapPairCount, 1);
+    assert.equal(days[1].overlapPairCount, 0);
+    assert.deepEqual(days.map(d => d.containsNow), [true, false, false, false, false, false, false, false]);
+});
+
+test('week columns run Monday to Sunday and fold the repeated weekday into today', () => {
+    const fixture = forecastFixture();
+    fixture.occurrences.push({ occurrenceId: 'o2', taskId: 'a', sourceId: 's0', projectedStart: '2026-11-17T08:00:00Z', startBasis: 'calendarRule', lastRecordedDurationMs: 600000, estimatedEnd: '2026-11-17T08:10:00Z' });
+    const model = buildTimelineModel(fixture, { now: Date.parse('2026-11-10T11:00:00Z') });
+    const columns = weekColumns(summarizeDays(model));
+    assert.deepEqual(columns.map(c => c.weekday), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(columns.map(c => c.days.length), [1, 2, 1, 1, 1, 1, 1]);
+    assert.deepEqual(columns[1].days.map(d => d.key), ['2026-11-10', '2026-11-17']);
+    assert.deepEqual(columns.map(c => c.containsNow), [false, true, false, false, false, false, false]);
+    assert.deepEqual(columns[1].occurrences.map(o => o.occurrenceId), ['o2', 'o0', 'o1']);
+    assert.deepEqual(columns.map(c => c.overlapPairCount), [0, 1, 0, 0, 0, 0, 0]);
+    assert.equal(columns[1].openKey, '2026-11-10');
+    assert.equal(columns[0].openKey, '2026-11-16');
+    const late = buildTimelineModel(fixture, { now: Date.parse('2026-11-10T13:00:00Z') });
+    late.occurrences = late.occurrences.filter(o => o.occurrenceId === 'o2');
+    const lateDays = summarizeDays(late).map(d => ({ ...d, occurrences: d.occurrences.filter(o => o.occurrenceId === 'o2') }));
+    assert.equal(weekColumns(lateDays)[1].openKey, '2026-11-17');
+});
+
+test('default day is the next start, else the first day', () => {
+    const model = buildTimelineModel(forecastFixture(), { now: Date.parse('2026-11-10T11:00:00Z') });
+    assert.equal(defaultDayKey(summarizeDays(model), model.now), '2026-11-10');
+    const later = buildTimelineModel(forecastFixture(), { now: Date.parse('2026-11-12T00:00:00Z') });
+    assert.equal(defaultDayKey(summarizeDays(later), later.now), '2026-11-10');
+});
+
+test('selection follows task and start across refreshes', () => {
+    const now = Date.parse('2026-11-10T11:00:00Z');
+    const model = buildTimelineModel(forecastFixture(), { now });
+    const noon = Date.parse('2026-11-10T12:00:00Z');
+    assert.deepEqual(resolveSelection(model, { taskId: 'a', start: noon }), { taskId: 'a', occurrenceId: 'o0' });
+    assert.deepEqual(resolveSelection(model, { taskId: 'a', start: noon - 3600000 }), { taskId: 'a', occurrenceId: 'o0' });
+    assert.deepEqual(resolveSelection(model, { taskId: 'a', start: null }), { taskId: 'a', occurrenceId: null });
+    assert.deepEqual(resolveSelection(model, { taskId: 'c', start: noon }), { taskId: 'c', occurrenceId: null });
+    assert.deepEqual(resolveSelection(model, { taskId: 'gone', start: noon }), { taskId: 'a', occurrenceId: 'o0' });
+    const past = buildTimelineModel(forecastFixture(), { now: Date.parse('2026-11-10T13:00:00Z') });
+    assert.deepEqual(resolveSelection(past, { taskId: 'a', start: noon }), { taskId: 'a', occurrenceId: 'o0' });
+    const fixture = forecastFixture(); fixture.tasks = []; fixture.triggers = []; fixture.occurrences = []; fixture.overlaps = [];
+    assert.deepEqual(resolveSelection(buildTimelineModel(fixture), { taskId: 'a', start: noon }), { taskId: null, occurrenceId: null });
+});
+
+const dayOf = (model, i) => summarizeDays(model)[i];
+const span = model => ({ rangeStart: model.axis.rangeStart, rangeEnd: model.axis.rangeEnd, now: model.now });
+
+test('first fixture day folds outside, quiet and busy hours', () => {
+    const model = buildTimelineModel(forecastFixture(), { now: Date.parse('2026-11-10T11:30:00Z') });
+    const segs = buildDayTimeline(dayOf(model, 0), span(model));
+    assert.deepEqual(segs.map(s => [s.kind, s.hours]), [['outside', 10], ['quiet', 2], ['busy', 1], ['quiet', 11]]);
+    assert.equal(segs[1].containsNow, true);
+    const busy = segs[2];
+    assert.equal(busy.height, 96);
+    assert.deepEqual(busy.events.map(e => [e.occurrence.occurrenceId, e.top, e.height, e.column, e.columns, e.span]), [['o0', 0, 36, 0, 2, 1], ['o1', 0, 36, 1, 2, 1]]);
+});
+
+test('a lone block spans the full width and long runs are tall', () => {
+    const fixture = forecastFixture(); fixture.overlaps = [];
+    fixture.occurrences[1].projectedStart = '2026-11-10T15:00:00Z';
+    fixture.occurrences[0].estimatedEnd = '2026-11-10T13:15:00Z'; fixture.occurrences[0].lastRecordedDurationMs = 75 * 60000;
+    const model = buildTimelineModel(fixture, { now: 0 });
+    const busy = buildDayTimeline(dayOf(model, 0), span(model)).filter(s => s.kind === 'busy');
+    assert.equal(busy[0].hours, 2);
+    assert.deepEqual([busy[0].events[0].height, busy[0].events[0].span, busy[0].events[0].tall], [120, 1, true]);
+    assert.equal(busy[1].events[0].height, 36);
+});
+
+test('DST days have 23 or 25 hours and blocks follow real instants', () => {
+    const fixture = forecastFixture();
+    Object.assign(fixture, { rangeStart: '2026-03-25T22:30:00Z', rangeEnd: '2026-04-01T22:30:00Z', serverTimeZone: 'Europe/Budapest', overlaps: [] });
+    fixture.occurrences = [{ ...fixture.occurrences[0], projectedStart: '2026-03-29T03:00:00Z', estimatedEnd: '2026-03-29T03:10:00Z' }];
+    const model = buildTimelineModel(fixture, { now: 0 });
+    const day = summarizeDays(model).find(d => d.key === '2026-03-29');
+    const segs = buildDayTimeline(day, span(model));
+    assert.equal(segs.reduce((n, s) => n + s.hours, 0), 23);
+    const busy = segs.find(s => s.kind === 'busy');
+    assert.equal(busy.start, Date.parse('2026-03-29T03:00:00Z'));
+    assert.equal(busy.events[0].top, 0);
+});
+
+test('a block crossing the day end is clipped and marked as continuing', () => {
+    const fixture = forecastFixture(); fixture.overlaps = [];
+    fixture.occurrences = [{ ...fixture.occurrences[0], projectedStart: '2026-11-10T23:50:00Z', estimatedEnd: '2026-11-11T00:40:00Z' }];
+    const model = buildTimelineModel(fixture, { now: 0 });
+    const busy = buildDayTimeline(dayOf(model, 0), span(model)).find(s => s.kind === 'busy');
+    const event = busy.events[0];
+    assert.equal(event.continues, true);
+    assert.ok(event.top + event.height <= busy.height);
+    assert.equal(dayOf(model, 1).occurrences.length, 0);
+});
+
+const occ = ids => ids.map(id => ({ occurrenceId: id, task: { category: id === 'c' ? 'Live TV' : 'Library' }, partners: id === 'b' ? [{}] : [] }));
+
+test('agenda filters combine category and overlaps-only', () => {
+    const list = occ(['a', 'b', 'c']);
+    assert.deepEqual(filterOccurrences(list, {}).map(o => o.occurrenceId), ['a', 'b', 'c']);
+    assert.deepEqual(filterOccurrences(list, { category: 'Library' }).map(o => o.occurrenceId), ['a', 'b']);
+    assert.deepEqual(filterOccurrences(list, { overlapsOnly: true }).map(o => o.occurrenceId), ['b']);
+    assert.deepEqual(filterOccurrences(list, { category: 'Live TV', overlapsOnly: true }), []);
+});
+
+test('highlight wraps first to last lit row and tints only partners', () => {
+    const list = occ(['a', 'b', 'c', 'd']);
+    const blocks = highlightBlocks(list, new Set(['b', 'd']));
+    assert.deepEqual(blocks.map(b => [b.highlighted, b.rows.map(r => r.occurrence.occurrenceId + (r.lit ? '*' : ''))]),
+        [[false, ['a']], [true, ['b*', 'c', 'd*']]]);
+    assert.deepEqual(highlightBlocks(list, new Set()).map(b => b.highlighted), [false]);
+    assert.deepEqual(highlightBlocks([], new Set(['a'])), []);
+    assert.deepEqual(highlightBlocks(list, new Set(['elsewhere'])).map(b => b.rows.length), [4]);
+});
+
+test('highlight ids stay on the clicked day even when a partner is on another day', () => {
+    const fixture = forecastFixture();
+    fixture.occurrences[1].projectedStart = '2026-11-11T00:05:00Z';
+    const model = buildTimelineModel(fixture, { now: 0 });
+    const days = summarizeDays(model), o0 = model.occurrences[0];
+    assert.deepEqual([...highlightIds(o0, days[0].occurrences)], ['o0']);
+    assert.equal(o0.partners.length, 1);
+    const same = buildTimelineModel(forecastFixture(), { now: 0 });
+    assert.deepEqual([...highlightIds(same.occurrences[0], summarizeDays(same)[0].occurrences)].sort(), ['o0', 'o1']);
+});
+
+test('only a run that really ends after midnight is marked as continuing', () => {
+    const at = (start, end) => { const f = forecastFixture(); f.overlaps = []; f.occurrences = [{ ...f.occurrences[0], projectedStart: start, estimatedEnd: end }]; return f; };
+    const continuing = fixture => { const model = buildTimelineModel(fixture, { now: 0 }); return buildDayTimeline(dayOf(model, 0), span(model)).find(s => s.kind === 'busy').events[0].continues; };
+    assert.equal(continuing(at('2026-11-10T23:55:00Z', '2026-11-10T23:55:01Z')), false);
+    assert.equal(continuing(at('2026-11-10T23:50:00Z', null)), false);
+    assert.equal(continuing(at('2026-11-10T23:50:00Z', '2026-11-11T00:40:00Z')), true);
 });

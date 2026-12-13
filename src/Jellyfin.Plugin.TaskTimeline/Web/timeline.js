@@ -41,9 +41,10 @@ export default function (view) {
     const root = view.querySelector('[data-timeline]');
     const api = globalThis.ApiClient;
     const q = selector => root.querySelector(selector);
-    const state = { forecast: null, model: null, selectedTaskId: null, groupBy: 'category',
-        view: matchMedia('(max-width: 720px)').matches ? 'agenda' : 'week', collapsed: new Set(), observedTasks: new Map(),
-        offReason: 'timingUnknown', offCollapsed: false, offScroll: new Map() };
+    const state = { forecast: null, model: null, days: [], selection: { taskId: null, start: null }, resolved: { taskId: null, occurrenceId: null }, groupBy: 'category',
+        view: matchMedia('(max-width: 720px)').matches ? 'agenda' : 'week', dayKey: null, agendaCategory: null, agendaOverlapsOnly: false, highlight: null, unknownExpanded: false,
+        collapsed: new Set(), observedTasks: new Map(), offReason: 'timingUnknown', offCollapsed: false, offScroll: new Map() };
+    let highlightTimer, highlightCount = 0;
     let modules, modulePromise, forecastMonitor, liveMonitor, connectionCleanup, themeObserver, session, shown = false, destroyed = false, lifetime = 0, clockTimer;
     let forecastStatus = 'loading', liveStatus = 'stopped';
     const events = new AbortController();
@@ -97,9 +98,26 @@ export default function (view) {
         element.setAttribute('aria-label', `Current execution state: ${label}`);
     }
     function rebuild() {
-        const model = modules.model.buildTimelineModel(state.forecast, state);
-        state.model = model; state.selectedTaskId = model.selectedTaskId;
+        const model = modules.model.buildTimelineModel(state.forecast, { selectedTaskId: state.selection.taskId, groupBy: state.groupBy, observedTasks: state.observedTasks });
+        state.model = model;
+        state.days = modules.model.summarizeDays(model);
+        resolveSelection();
+        if (!state.days.some(day => day.key === state.dayKey)) state.dayKey = modules.model.defaultDayKey(state.days, model.now);
         return model;
+    }
+    // Selection is a task plus a start instant; occurrence IDs are response-local and never kept across refreshes.
+    function resolveSelection() {
+        state.resolved = modules.model.resolveSelection(state.model, state.selection);
+        const occurrence = selectedOccurrence();
+        state.selection = { taskId: state.resolved.taskId, start: occurrence ? occurrence.start : null };
+    }
+    function selectedOccurrence() {
+        return state.model?.occurrences.find(o => o.occurrenceId === state.resolved.occurrenceId) ?? null;
+    }
+    function select(taskId, start, opener) {
+        state.selection = { taskId, start }; resolveSelection();
+        renderDetail(); updateSelection();
+        if (drawer.open) drawer.querySelector('[data-action="close-details"]')?.focus({ preventScroll: true }); else openDetails(opener);
     }
     function renderRunning() {
         const list = q('[data-running]');
@@ -136,97 +154,288 @@ export default function (view) {
         setText('[data-next-time]', first ? date(first.start) : 'No dated starts');
         setText('[data-next-wait]', first ? `in ${duration(Math.max(0, first.start - now))}` : 'in this forecast range');
         setText('[data-next-names]', first ? [...new Set(upcoming.filter(o => o.start === first.start).map(o => o.task.name))].join(' · ') : 'Undated triggers remain listed below.');
-        const percent = Math.max(0, Math.min(100, (now - state.model.axis.start) / (state.model.axis.end - state.model.axis.start) * 100));
-        root.querySelectorAll('.tt-now').forEach(line => { line.style.left = `${percent}%`; });
     }
-    function trackBase() {
-        const axis = state.model.axis;
-        const track = node('div', 'tt-track');
-        track.style.gridTemplateColumns = axis.days.map(d => `${d.end - d.start}fr`).join(' ');
-        axis.days.forEach(() => track.append(node('span', 'tt-cell')));
-        const before = node('span', 'tt-range-shade'); before.style.width = `${axis.rangeLeft * 100}%`;
-        const after = node('span', 'tt-range-shade tt-range-after'); after.style.width = `${(1 - axis.rangeRight) * 100}%`;
-        const now = node('span', 'tt-now');
-        for (const item of [before, after, now]) item.setAttribute('aria-hidden', 'true');
-        track.append(before, after, now); return track;
+    function plural(count, one, many = `${one}s`) { return `${count} ${count === 1 ? one : many}`; }
+    function clock(instant) { return date(instant, { month: undefined, day: undefined }); }
+    function weekday(instant, form = 'short') { return date(instant, { weekday: form, month: undefined, day: undefined, hour: undefined, minute: undefined }); }
+    function dayNumber(instant) { return date(instant, { month: undefined, hour: undefined, minute: undefined }); }
+    function shortDate(instant) { return date(instant, { hour: undefined, minute: undefined }); }
+    function longDate(instant) { return date(instant, { weekday: 'long', month: 'long', hour: undefined, minute: undefined }); }
+    function hidden(element) { element.setAttribute('aria-hidden', 'true'); return element; }
+    function focusKeyOf(o) { return `start:${o.taskId}:${o.start}:${o.task.occurrences.filter(x => x.start === o.start).indexOf(o)}`; }
+    function startLabel(o) {
+        return `${o.task.name}, ${weekday(o.start)} ${dayNumber(o.start)} at ${clock(o.start)}, last run ${duration(o.lastRecordedDurationMs)}${o.partners.length ? `, overlaps ${plural(o.partners.length, 'other task')}` : ''}`;
+    }
+    function startControl(o, cls) {
+        const control = button('', 'select-start', o.taskId, cls);
+        control.dataset.start = String(o.start); control.dataset.occurrenceId = o.occurrenceId; control.dataset.focusKey = focusKeyOf(o);
+        control.setAttribute('aria-pressed', String(o.occurrenceId === state.resolved.occurrenceId));
+        control.setAttribute('aria-label', startLabel(o));
+        return control;
+    }
+    function taskControl(text, taskId, cls) {
+        const control = button(text, 'select', taskId, cls);
+        control.setAttribute('aria-pressed', String(!state.resolved.occurrenceId && taskId === state.resolved.taskId));
+        return control;
+    }
+    function taskSummary(task) {
+        const projected = task.sources.filter(s => s.projectionStatus === 'projected').map(s => s.summary);
+        const when = projected.length ? projected.join(', ') : task.sources.length ? 'Start time unknown' : 'No configured triggers';
+        return `${when} · last ${duration(task.lastExecution?.durationMs)}`;
     }
     function renderWeek() {
-        const host = q('[data-week-content]'), model = state.model, axis = model.axis;
+        const host = q('[data-week-content]'), model = state.model, columns = modules.model.weekColumns(state.days);
         host.replaceChildren();
-        const header = node('div', 'tt-week-header');
-        header.append(node('div', 'tt-task-heading', 'Task'));
-        const dates = node('div', 'tt-day-headings');
-        dates.style.gridTemplateColumns = axis.days.map(d => `${d.end - d.start}fr`).join(' ');
-        for (const day of axis.days) {
-            const item = node('div', 'tt-day');
-            item.append(node('span', '', date(day.start, { weekday: 'short', month: undefined, day: undefined, hour: undefined, minute: undefined })),
-                node('span', 'tt-mono', date(day.start, { hour: undefined, minute: undefined })));
-            dates.append(item);
+        host.style.setProperty('--tt-days', columns.length);
+        const head = node('div', 'tt-week-head');
+        head.append(node('div', 'tt-week-corner tt-eyebrow', 'Task · trigger'));
+        for (const column of columns) {
+            const openDay = column.days.find(d => d.key === column.openKey);
+            const name = weekday(column.days[0]?.start ?? Date.UTC(2024, 0, 1 + column.weekday, 12));
+            const heading = button('', 'open-day', column.openKey ?? '', `tt-week-day${column.containsNow ? ' tt-today' : ''}`);
+            if (openDay) heading.setAttribute('aria-label', `Open ${longDate(openDay.start)} in Day view`);
+            else heading.disabled = true;
+            const count = plural(column.occurrences.length, 'start');
+            heading.append(node('strong', '', name), node('span', 'tt-mono', column.containsNow ? `Today · ${count}` : count));
+            if (column.overlapPairCount) heading.append(node('span', 'tt-warn-text', plural(column.overlapPairCount, 'overlap')));
+            head.append(heading);
         }
-        header.append(dates); host.append(header);
+        host.append(head);
         if (!model.tasks.length) host.append(node('p', 'tt-empty', 'No scheduled tasks are available on this server.'));
         for (const group of model.groups) {
             if (group.label !== null) {
                 const collapsed = state.collapsed.has(group.label);
                 const heading = button('', 'collapse', group.label, 'tt-category');
                 heading.setAttribute('aria-expanded', String(!collapsed));
-                heading.append(node('span', '', collapsed ? '›' : '⌄'), node('strong', '', group.label || 'Uncategorized'), node('span', 'tt-mono', `${group.tasks.length} tasks`));
-                if (group.overlapCount) heading.append(tag(`${group.overlapCount} overlap pairs`, 'tt-warn'));
+                heading.append(node('span', '', collapsed ? '›' : '⌄'), node('strong', '', group.label || 'Uncategorized'), node('span', 'tt-mono', plural(group.tasks.length, 'task')));
+                if (group.overlapCount) heading.append(tag(plural(group.overlapCount, 'overlap pair'), 'tt-warn'));
                 host.append(heading);
                 if (collapsed) continue;
             }
             for (const task of group.tasks) {
-                const row = node('div', `tt-task-row${task.taskId === state.selectedTaskId ? ' tt-selected' : ''}`);
-                const name = button('', 'select', task.taskId, 'tt-task-name');
-                name.setAttribute('aria-pressed', String(task.taskId === state.selectedTaskId));
-                name.append(node('strong', '', task.name), node('span', 'tt-mono', `${task.sources.length} sources · last ${duration(task.lastExecution?.durationMs)}`));
-                const observed = node('span', 'tt-observed'); observed.dataset.observedTask = task.taskId; updateStateElement(observed, task); name.append(observed);
-                const track = trackBase(), laneEnds = [];
-                const trackWidth = Math.max(716, q('[data-week]').clientWidth - 264);
-                for (const occurrence of task.occurrences) {
-                    const left = (occurrence.start - axis.start) / (axis.end - axis.start);
-                    const end = Math.min(occurrence.end ?? occurrence.start, axis.rangeEnd);
-                    const width = Math.max(0, (end - occurrence.start) / (axis.end - axis.start));
-                    let lane = laneEnds.findIndex(last => last <= left);
-                    if (lane < 0) lane = laneEnds.length;
-                    laneEnds[lane] = left + Math.max(width, 28 / trackWidth);
-                    const marker = button('', 'select', task.taskId, `tt-mark${occurrence.overlaps.length ? ' tt-overlap' : ''}${width * trackWidth < 6 ? ' tt-pin' : ''}`);
-                    marker.dataset.occurrenceId = occurrence.occurrenceId;
-                    marker.style.left = `${left * 100}%`; marker.style.width = `max(24px, ${width * 100}%)`; marker.style.top = `${12 + lane * 28}px`;
-                    const explanation = `${task.name} · ${date(occurrence.start)} · ${occurrence.lastRecordedDurationMs === null ? 'duration unknown' : `last run ${duration(occurrence.lastRecordedDurationMs)}`}${occurrence.overlaps.length ? ' · overlap indicator; select task for partners' : ''}`;
-                    marker.setAttribute('aria-label', explanation); marker.title = explanation;
-                    const glyph = node('span', 'tt-mark-glyph', occurrence.overlaps.length ? '!' : ''); marker.append(glyph); track.append(marker);
+                const row = node('div', 'tt-week-row');
+                const info = node('div', 'tt-week-task');
+                info.append(node('strong', '', task.name), node('span', 'tt-mono', taskSummary(task)));
+                row.append(info);
+                for (const column of columns) {
+                    const cell = node('div', `tt-week-cell${column.containsNow ? ' tt-today' : ''}`);
+                    const starts = column.occurrences.filter(o => o.taskId === task.taskId);
+                    if (!starts.length) cell.append(hidden(node('span', 'tt-none', '–')));
+                    for (const o of starts) {
+                        const chip = startControl(o, `tt-chip${o.partners.length ? ' tt-chip-hot' : ''}`);
+                        if (o.partners.length) chip.append(hidden(node('span', 'tt-mark', '!')));
+                        chip.append(node('span', '', clock(o.start)));
+                        chip.title = `${longDate(o.start)}, ${clock(o.start)}`;
+                        cell.append(chip);
+                    }
+                    row.append(cell);
                 }
-                track.style.minHeight = `${Math.max(64, laneEnds.length * 28 + 24)}px`;
-                if (!task.occurrences.length) {
-                    const label = node('span', 'tt-undated-label', task.sources.length === 0 ? 'No configured triggers' : task.sources.some(s => s.projectionStatus === 'projected') ? 'No dated starts in this range' : 'Start time unknown');
-                    const band = node('div', 'tt-undated-band'); band.append(label); track.append(band);
-                }
-                row.append(name, track); host.append(row);
+                host.append(row);
             }
         }
     }
-    function renderAgenda() {
-        const host = q('[data-agenda-content]'); host.replaceChildren();
-        for (const day of state.model.axis.days) {
-            const section = node('section', 'tt-agenda-day');
-            const heading = node('h3', '', date(day.start, { weekday: 'long', month: undefined, day: undefined, hour: undefined, minute: undefined }) + ' ');
-            heading.append(node('span', 'tt-agenda-date', date(day.start, { hour: undefined, minute: undefined })));
-            section.append(heading);
-            const entries = node('div', 'tt-agenda-entries');
-            const occurrences = state.model.occurrences.filter(o => o.start >= day.start && o.start < day.end).sort((a, b) => a.start - b.start);
-            if (!occurrences.length) entries.append(node('p', 'tt-muted', 'No dated starts in this part of the range.'));
-            for (const occurrence of occurrences) {
-                const item = button('', 'select', occurrence.taskId, 'tt-agenda-item');
-                item.setAttribute('aria-pressed', String(occurrence.taskId === state.selectedTaskId));
-                const words = node('span', 'tt-agenda-words');
-                words.append(node('strong', '', occurrence.task.name), node('span', 'tt-mono tt-muted', occurrence.estimatedEnd ? `estimated end ${date(occurrence.estimatedEnd)} · last ${duration(occurrence.lastRecordedDurationMs)}` : 'Duration unknown; projected start only'));
-                const labels = node('span', 'tt-tags'); labels.append(tag(occurrence.task.category));
-                if (occurrence.overlaps.length) labels.append(tag('Overlap', 'tt-warn'));
-                item.append(node('time', 'tt-mono', date(occurrence.start, { month: undefined, day: undefined })), words, labels); entries.append(item);
-            }
-            section.append(entries); host.append(section);
+    // Collapsed, the unknown-timing chips keep to two lines and the second ends in "+N more".
+    // Where the row scrolls sideways (narrow screens) every chip shows and the toggle is not needed.
+    let unknownWidth = 0;
+    function fitUnknown() {
+        const row = q('[data-day-unknown]'), more = row.querySelector('[data-action="unknown-toggle"]');
+        unknownWidth = row.clientWidth;
+        if (!more || row.hidden || !row.getClientRects().length) return;
+        const chips = [...row.querySelectorAll('.tt-unknown-chip:not(.tt-unknown-more)')];
+        for (const chip of chips) chip.hidden = false;
+        more.hidden = true;
+        if (getComputedStyle(row).flexWrap === 'nowrap') return;
+        const middle = element => element.offsetTop + element.offsetHeight / 2;
+        const lines = [];
+        for (const chip of chips) if (!lines.some(line => Math.abs(line - middle(chip)) < 8)) lines.push(middle(chip));
+        if (lines.length <= 2) return;
+        more.hidden = false;
+        if (state.unknownExpanded) return;
+        const second = lines.sort((a, b) => a - b)[1];
+        for (let shown = chips.filter(chip => middle(chip) <= second + 8).length; shown >= 0; shown--) {
+            chips.forEach((chip, index) => { chip.hidden = index >= shown; });
+            more.textContent = `+${chips.length - shown} more`;
+            if (middle(more) <= second + 8) break;
         }
+    }
+    // A sideways strip fades at an edge only while more of it lies past that edge.
+    function edgeFade(strip) {
+        const rest = strip.scrollWidth - strip.clientWidth;
+        strip.style.setProperty('--tt-fade-start', strip.scrollLeft > 1 ? '32px' : '0px');
+        strip.style.setProperty('--tt-fade-end', strip.scrollLeft < rest - 1 ? '32px' : '0px');
+    }
+    // The day strip is rebuilt on every render: keep its scroll position and keep the chosen day in view.
+    let dayPicksScroll = 0;
+    function placeDayPicks() {
+        const picks = q('.tt-day-picks'), pick = picks?.querySelector('[aria-pressed="true"]');
+        if (!picks || !picks.getClientRects().length) return;
+        picks.scrollLeft = dayPicksScroll;
+        if (pick) {
+            const strip = picks.getBoundingClientRect(), chosen = pick.getBoundingClientRect();
+            if (chosen.left < strip.left + 32) picks.scrollLeft -= strip.left + 32 - chosen.left;
+            else if (chosen.right > strip.right - 32) picks.scrollLeft += chosen.right - strip.right + 32;
+        }
+        dayPicksScroll = picks.scrollLeft;
+        edgeFade(picks);
+    }
+    function renderDay() {
+        const model = state.model, axis = model.axis, days = state.days;
+        const index = Math.max(0, days.findIndex(d => d.key === state.dayKey)), day = days[index];
+        const picker = q('[data-day-picker]'); picker.replaceChildren();
+        const step = (delta, label, path) => {
+            const control = button('', 'day-step', String(delta), 'tt-icon-button tt-day-step');
+            control.setAttribute('aria-label', label); control.title = label; control.disabled = !days[index + delta];
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); line.setAttribute('d', path); svg.append(line); control.append(svg);
+            return control;
+        };
+        dayPicksScroll = q('.tt-day-picks')?.scrollLeft ?? dayPicksScroll;
+        const picks = node('div', 'tt-day-picks');
+        picks.addEventListener('scroll', () => edgeFade(picks), { passive: true });
+        for (const d of days) {
+            const pick = button('', 'pick-day', d.key, 'tt-day-pick');
+            pick.setAttribute('aria-pressed', String(d.key === day.key));
+            pick.setAttribute('aria-label', `${longDate(d.start)}, ${plural(d.occurrences.length, 'projected start')}${d.overlapPairCount ? `, ${plural(d.overlapPairCount, 'overlap pair')}` : ''}`);
+            const top = node('span'); top.append(node('span', 'tt-muted', weekday(d.start)), document.createTextNode(` ${dayNumber(d.start)}`));
+            pick.append(top, node('small', '', plural(d.occurrences.length, 'start')));
+            if (d.overlapPairCount) pick.append(hidden(node('span', 'tt-dot')));
+            picks.append(pick);
+        }
+        picker.append(step(-1, 'Previous day', 'm15 6-6 6 6 6'), picks, step(1, 'Next day', 'm9 6 6 6-6 6'));
+        const head = q('[data-day-head]'), titles = node('div');
+        const partial = day.from !== null ? ` · from ${clock(day.from)}` : day.until !== null ? ` · until ${clock(day.until)}` : '';
+        titles.append(node('h2', '', longDate(day.start)), node('p', 'tt-muted tt-small', `${plural(day.occurrences.length, 'projected start')} · ${plural(day.overlapPairCount, 'overlap pair')}${partial}`));
+        head.replaceChildren(titles);
+        const unknown = q('[data-day-unknown]'); unknown.replaceChildren();
+        unknown.hidden = !model.offCalendar.length;
+        if (model.offCalendar.length) unknown.append(node('span', '', 'May also run, time unknown:'));
+        for (const source of model.offCalendar) {
+            const chip = taskControl(`${source.task?.name ?? 'Unknown task'} · ${source.summary}`, source.taskId, 'tt-unknown-chip');
+            chip.dataset.focusKey = `unknown:${source.taskId}:${source.summary}`;
+            unknown.append(chip);
+        }
+        if (model.offCalendar.length) {
+            const more = button(state.unknownExpanded ? 'Show fewer' : 'More', 'unknown-toggle', undefined, 'tt-unknown-chip tt-unknown-more');
+            more.dataset.focusKey = 'unknown-toggle';
+            more.setAttribute('aria-expanded', String(Boolean(state.unknownExpanded)));
+            unknown.append(more);
+        }
+        const body = q('[data-day-content]'); body.replaceChildren();
+        const segments = modules.model.buildDayTimeline(day, { rangeStart: axis.rangeStart, rangeEnd: axis.rangeEnd, now: Date.now() });
+        for (const segment of segments) body.append(segment.kind === 'busy' ? busyGrid(segment) : foldedBand(segment));
+    }
+    function foldedBand(segment) {
+        const row = node('div', `tt-band tt-band-${segment.kind}`), box = node('div', 'tt-band-box');
+        box.append(node('span', 'tt-mono', `${clock(segment.start)} – ${clock(segment.end)}`),
+            node('span', '', segment.kind === 'outside' ? 'Outside the forecast range' : `No projected starts · ${plural(segment.hours, 'hour')}`));
+        if (segment.containsNow) box.append(node('span', 'tt-now-pill', `Now ${clock(Date.now())}`));
+        row.append(hidden(node('div', 'tt-gutter', clock(segment.start))), box);
+        return row;
+    }
+    function busyGrid(segment) {
+        const row = node('div', 'tt-busy'), gutter = hidden(node('div', 'tt-gutter')), area = node('div', 'tt-busy-area');
+        // A run clipped at the day's end keeps a readable minimum; the grid grows below midnight rather than hiding it.
+        const drawn = event => Math.max(event.height, 36);
+        row.style.height = `${Math.max(segment.height, ...segment.events.map(event => event.top + drawn(event)))}px`;
+        for (const mark of segment.hourMarks) {
+            const label = node('span', '', clock(mark.instant)); label.style.top = `${Math.max(0, mark.top - 6)}px`; gutter.append(label);
+            const line = hidden(node('span', 'tt-hour-line')); line.style.top = `${mark.top}px`; area.append(line);
+        }
+        if (segment.nowTop !== null) { const now = hidden(node('span', 'tt-now-line')); now.style.top = `${segment.nowTop}px`; area.append(now); }
+        for (const event of segment.events) {
+            const o = event.occurrence, hot = o.partners.length > 0;
+            const block = startControl(o, `tt-block${hot ? ' tt-block-hot' : ''}${event.tall ? ' tt-tall' : ''}`);
+            Object.assign(block.style, { top: `${event.top + 2}px`, height: `${drawn(event) - 4}px`,
+                left: `calc(${event.column} * 100% / ${event.columns} + 6px)`, width: `calc(${event.span} * 100% / ${event.columns} - 8px)` });
+            const meta = `${o.end !== null ? `${clock(o.start)}–${clock(o.end)} · last ${duration(o.lastRecordedDurationMs)}` : `${clock(o.start)} · duration unknown`}${event.continues ? ' · continues' : ''}`;
+            if (event.tall) {
+                block.append(node('strong', '', o.task.name), node('span', 'tt-mono', meta));
+                if (hot) block.append(node('span', 'tt-warn-text', `! Overlaps ${plural(o.partners.length, 'task')}`));
+            } else {
+                const line = node('span', 'tt-block-line');
+                line.append(node('span', 'tt-mono', `${hot ? '! ' : ''}${clock(o.start)}`), node('strong', '', o.task.name));
+                block.append(line);
+            }
+            area.append(block);
+        }
+        row.append(gutter, area);
+        return row;
+    }
+    function renderAgendaFilters() {
+        const host = q('[data-agenda-filters]'); host.replaceChildren();
+        const categories = [...new Set(state.model.tasks.map(t => t.category))].sort((a, b) => a.localeCompare(b));
+        if (state.agendaCategory !== null && !categories.includes(state.agendaCategory)) state.agendaCategory = null;
+        for (const category of [null, ...categories]) {
+            const pill = button(category === null ? 'All' : category || 'Uncategorized', 'agenda-filter', category === null ? undefined : category, 'tt-pill');
+            pill.setAttribute('aria-pressed', String(state.agendaCategory === category));
+            host.append(pill);
+        }
+        const overlaps = button('', 'agenda-overlaps', undefined, 'tt-pill tt-pill-warn');
+        overlaps.dataset.focusKey = 'agenda-overlaps';
+        overlaps.append(hidden(node('span', 'tt-warn-dot', '!')), document.createTextNode('Overlaps only'));
+        overlaps.setAttribute('aria-pressed', String(state.agendaOverlapsOnly));
+        host.append(overlaps);
+    }
+    function renderAgenda() {
+        renderAgendaFilters();
+        const host = q('[data-agenda-content]'), model = state.model; host.replaceChildren();
+        const head = hidden(node('div', 'tt-agenda-head'));
+        for (const label of ['Day', 'Time', 'Task', 'Category', 'Last run', 'Overlaps']) head.append(node('span', '', label));
+        host.append(head);
+        const filters = { category: state.agendaCategory, overlapsOnly: state.agendaOverlapsOnly };
+        const lit = state.highlight?.ids ?? new Set(), phase = (state.highlight?.n ?? 0) % 2;
+        for (const day of state.days) {
+            const list = modules.model.filterOccurrences(day.occurrences, filters);
+            const section = node('section', 'tt-agenda-day'); section.setAttribute('aria-label', longDate(day.start));
+            const when = node('div', 'tt-agenda-when'), inner = node('div', 'tt-agenda-when-inner');
+            const partial = day.from !== null ? `, from ${clock(day.from)}` : day.until !== null ? ` · until ${clock(day.until)}` : '';
+            inner.append(node('strong', '', weekday(day.start, 'long')), node('span', '', `${shortDate(day.start)}${day.containsNow ? ' · today' : ''}${partial}`),
+                node('span', 'tt-mono', `${plural(list.length, 'start')}${list.length !== day.occurrences.length ? ` of ${day.occurrences.length}` : ''}`));
+            if (day.overlapPairCount) inner.append(node('span', 'tt-warn-text', plural(day.overlapPairCount, 'overlap pair')));
+            when.append(inner);
+            const entries = node('div', 'tt-agenda-entries');
+            if (day.containsNow) {
+                const now = node('div', 'tt-agenda-now'), next = model.nextStart;
+                now.append(node('span', 'tt-mono', `${clock(Date.now())} now`), hidden(node('i')),
+                    node('span', '', next ? `next start in ${duration(Math.max(0, next.start - Date.now()))}` : 'no later starts in this range'));
+                entries.append(now);
+            }
+            if (!list.length) entries.append(node('p', 'tt-agenda-empty', day.occurrences.length ? 'No starts match the filter on this day.' : 'No dated starts in this part of the range.'));
+            for (const block of modules.model.highlightBlocks(list, lit)) {
+                const wrap = node('div', block.highlighted ? `tt-flash tt-flash-${phase}` : '');
+                for (const row of block.rows) wrap.append(agendaRow(row.occurrence, row.lit ? `tt-lit tt-lit-${phase}` : ''));
+                entries.append(wrap);
+            }
+            section.append(when, entries); host.append(section);
+        }
+    }
+    function agendaRow(o, extra) {
+        const row = node('div', `tt-agenda-row ${extra}`.trim()), select = startControl(o, 'tt-agenda-select');
+        for (const [col, text] of [['time', clock(o.start)], ['name', o.task.name], ['category', o.task.category], ['last', duration(o.lastRecordedDurationMs)]]) {
+            const cell = node('span', '', text); cell.dataset.col = col; select.append(cell);
+        }
+        const overlap = node('span'); overlap.dataset.col = 'overlaps';
+        if (o.partners.length) {
+            const count = button('', 'highlight', o.occurrenceId, 'tt-count');
+            count.dataset.focusKey = `count:${focusKeyOf(o)}`; count.title = 'Highlight the overlapping tasks';
+            count.setAttribute('aria-label', `Highlight the ${plural(o.partners.length, 'task')} overlapping ${o.task.name} at ${clock(o.start)}`);
+            const chip = hidden(node('span', 'tt-count-chip'));
+            chip.append(node('span', 'tt-mark', '!'), node('span', '', String(o.partners.length)));
+            count.append(chip); overlap.append(count);
+        } else {
+            const none = node('span', 'tt-none', '–'); none.setAttribute('aria-label', 'No overlap'); overlap.append(none);
+        }
+        row.append(select, overlap);
+        return row;
+    }
+    function startHighlight(id) {
+        const o = state.model.occurrences.find(x => x.occurrenceId === id);
+        if (!o) return;
+        clearTimeout(highlightTimer);
+        const day = state.days.find(d => d.occurrences.includes(o));
+        state.highlight = { ids: modules.model.highlightIds(o, day ? day.occurrences : [o]), n: ++highlightCount };
+        render();
+        highlightTimer = setTimeout(() => { state.highlight = null; if (state.model) render(); }, 2600);
     }
     function saveOffScroll() {
         const host = q('[data-off-calendar]');
@@ -261,7 +470,7 @@ export default function (view) {
             for (const [index, source] of selected.items.entries()) {
                 const item = button('', 'select', source.taskId, 'tt-off-item');
                 item.dataset.focusKey = `off:${selected.id}:${source.taskId}:${source.summary}:${index}`;
-                item.setAttribute('aria-pressed', String(source.taskId === state.selectedTaskId));
+                item.setAttribute('aria-pressed', String(!state.resolved.occurrenceId && source.taskId === state.resolved.taskId));
                 const words = node('span', '');
                 words.append(node('strong', '', source.task.name), node('span', 'tt-muted', source.summary));
                 item.append(words, tag(source.task.category)); host.append(item);
@@ -272,27 +481,65 @@ export default function (view) {
         applyOffCollapse();
     }
     function renderDetail() {
-        renderTaskDetail(q('[data-detail]'));
-        renderTaskDetail(q('[data-detail-drawer-content]'));
+        renderTaskDetail(q('[data-detail]'), false);
+        renderTaskDetail(q('[data-detail-drawer-content]'), true);
     }
-    function renderTaskDetail(host) {
+    function detailSection(title) { const section = node('section', 'tt-detail-section'); section.append(node('h3', 'tt-eyebrow', title)); return section; }
+    function endText(o) {
+        if (o.end === null) return 'Unknown';
+        if (o.end > state.model.axis.rangeEnd) return `${date(o.end)} · beyond this range`;
+        return shortDate(o.end) === shortDate(o.start) ? clock(o.end) : date(o.end);
+    }
+    function renderTaskDetail(host, inDrawer) {
         host.replaceChildren();
-        const task = state.model.tasks.find(t => t.taskId === state.selectedTaskId);
-        if (!task) { host.append(node('h2', '', 'Task details'), node('p', 'tt-muted', 'Select a task when scheduled task data is available.')); return; }
-        const badges = node('div', 'tt-tags'); badges.append(tag(task.category));
-        const status = tag(''); status.dataset.observedTask = task.taskId; updateStateElement(status, task); badges.append(status);
-        host.append(badges, node('h2', '', task.name));
-        const last = node('section', 'tt-detail-section'); last.append(node('h3', 'tt-eyebrow', 'Last recorded run'));
-        const result = task.lastExecution;
-        if (!result) last.append(node('p', 'tt-muted', 'No recorded execution result.'));
-        else {
-            const list = node('dl');
-            for (const [label, value] of [['Started', date(result.startedAt)], ['Duration', duration(result.durationMs)], ['Outcome', result.outcome]]) list.append(node('dt', '', label), node('dd', '', value));
-            last.append(list);
+        const task = state.model.tasks.find(t => t.taskId === state.resolved.taskId);
+        const head = node('div', 'tt-detail-head'), title = node('h2', '', task ? task.name : 'Task details');
+        if (inDrawer) title.id = 'tt-drawer-title';
+        head.append(title);
+        if (inDrawer) {
+            const close = button('', 'close-details', undefined, 'tt-icon-button');
+            close.setAttribute('aria-label', 'Close task details'); close.title = 'Close task details';
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', 'm6 6 12 12M6 18 18 6'); svg.append(path); close.append(svg);
+            head.append(close);
         }
-        last.append(node('p', 'tt-muted tt-small', 'One recorded run, not an average. Estimated ends use this length.'));
-        host.append(last);
-        const sources = node('section', 'tt-detail-section'); sources.append(node('h3', 'tt-eyebrow', 'Triggers'));
+        host.append(head);
+        if (!task) { host.append(node('p', 'tt-muted', 'Select a task when scheduled task data is available.')); return; }
+        const o = selectedOccurrence();
+        const badges = node('div', 'tt-tags'); badges.append(tag(task.category));
+        if (o) badges.append(tag('Projected', 'tt-blue'));
+        const status = tag(''); status.dataset.observedTask = task.taskId; updateStateElement(status, task); badges.append(status);
+        if (o?.partners.length) badges.append(tag(plural(o.partners.length, 'overlap'), 'tt-warn'));
+        host.append(badges);
+        if (o) {
+            const when = node('div', 'tt-when'), start = node('div'), end = node('div');
+            start.append(node('span', 'tt-label', 'Projected start'), node('strong', '', date(o.start)));
+            end.append(node('span', 'tt-label', 'Estimated end'), node('strong', '', endText(o)), node('span', 'tt-caption', 'Based on last run'));
+            when.append(start, end); host.append(when);
+            const overlaps = detailSection('Overlapping tasks');
+            if (!o.overlaps.length) overlaps.append(node('p', 'tt-muted tt-small', 'No other task is projected to run at the same time.'));
+            for (const pair of o.overlaps) {
+                const partnerId = pair.firstOccurrenceId === o.occurrenceId ? pair.secondOccurrenceId : pair.firstOccurrenceId;
+                const partner = state.model.occurrences.find(x => x.occurrenceId === partnerId);
+                if (!partner) continue;
+                const entry = node('div', 'tt-partner'), words = node('span');
+                const pick = button(partner.task.name, 'select-start', partner.taskId, 'tt-select');
+                pick.dataset.start = String(partner.start); pick.dataset.occurrenceId = partner.occurrenceId; pick.dataset.focusKey = `partner:${focusKeyOf(partner)}`;
+                words.append(pick, node('span', 'tt-muted tt-small', `${pair.kind === 'sameStart' ? 'Same start' : 'Runs at the same time'}${partner.task.category !== task.category ? ` · ${partner.task.category}` : ''}`));
+                entry.append(words, node('span', 'tt-mono tt-small', partner.end !== null && partner.end > partner.start ? `${clock(partner.start)}–${clock(partner.end)}` : clock(partner.start)));
+                overlaps.append(entry);
+            }
+            host.append(overlaps);
+            const later = detailSection('Later this week'), next = task.occurrences.filter(x => x.start > o.start).slice(0, 4);
+            if (!next.length) later.append(node('p', 'tt-muted tt-small', 'No later starts in this range.'));
+            for (const x of next) {
+                const line = node('p', 'tt-later');
+                line.append(node('span', '', `${weekday(x.start)} ${dayNumber(x.start)}`), node('span', '', `${clock(x.start)}${x.partners.length ? ' · overlap' : ''}`));
+                later.append(line);
+            }
+            host.append(later);
+        } else host.append(node('p', 'tt-muted', task.occurrences.length ? 'Select a start in the calendar to see its timing.' : 'No dated start in this range.'));
+        const sources = detailSection('Triggers');
         if (!task.sources.length) sources.append(node('p', 'tt-muted', 'No configured triggers.'));
         for (const source of task.sources) {
             const copy = modules.model.explainSource(source), entry = node('div', 'tt-detail-entry');
@@ -307,25 +554,10 @@ export default function (view) {
             sources.append(entry);
         }
         host.append(sources);
-        const upcoming = node('section', 'tt-detail-section'); upcoming.append(node('h3', 'tt-eyebrow', 'Upcoming starts'));
-        for (const occurrence of task.occurrences) {
-            const entry = node('p', 'tt-detail-entry tt-small', `${date(occurrence.start)}${occurrence.estimatedEnd ? ` → ${date(occurrence.estimatedEnd)} estimated${occurrence.end > state.model.axis.rangeEnd ? ' (continues beyond this range)' : ''}` : ' · duration unknown'}`);
-            upcoming.append(entry);
-        }
-        if (!task.occurrences.length) upcoming.append(node('p', 'tt-muted', 'No dated starts in this range. See the trigger explanations.'));
-        if (task.occurrences.some((o, index, all) => all.some((p, other) => other !== index && p.start === o.start))) upcoming.append(node('p', 'tt-muted tt-small', 'Coincident sources remain separate. Jellyfin may queue a repeat; one execution is not guaranteed.'));
-        host.append(upcoming);
-        const overlaps = node('section', 'tt-detail-section'); overlaps.append(node('h3', 'tt-eyebrow', 'Overlaps'));
-        if (!task.overlaps.length) overlaps.append(node('p', 'tt-muted', 'No overlap indicators in this range.'));
-        for (const pair of task.overlaps) {
-            const partner = pair.first.taskId === task.taskId ? pair.second.task : pair.first.task;
-            const entry = node('div', 'tt-detail-entry');
-            entry.append(button(`${partner.name}${partner.category !== task.category ? ` · ${partner.category}` : ''}`, 'select', partner.taskId),
-                tag(pair.kind === 'sameStart' ? 'Same start' : 'Possible duration overlap', 'tt-warn'),
-                node('p', 'tt-mono tt-small', pair.kind === 'sameStart' ? date(pair.first.start) : `${date(pair.windowStart)} → ${date(pair.windowEnd)}`));
-            overlaps.append(entry);
-        }
-        host.append(overlaps);
+        const last = detailSection('Last run'), result = task.lastExecution;
+        last.append(node('p', result ? 'tt-small' : 'tt-muted tt-small', result ? `${duration(result.durationMs)} · ${result.outcome} · ${date(result.startedAt)}` : 'No recorded execution result.'));
+        if (task.occurrences.some((x, index, all) => all.some((y, other) => other !== index && y.start === x.start))) last.append(node('p', 'tt-muted tt-small', 'Coincident sources remain separate. Jellyfin may queue a repeat; one execution is not guaranteed.'));
+        host.append(last);
     }
     function render() {
         const active = root.contains(document.activeElement) ? document.activeElement?.dataset.focusKey : null;
@@ -337,13 +569,25 @@ export default function (view) {
         setText('[data-overlap-count]', model.overlapPairCount);
         setText('[data-overlap-note]', `${model.pairs.filter(p => p.kind === 'sameStart').length} same-start · ${model.pairs.filter(p => p.kind !== 'sameStart').length} duration pairs`);
         setText('[data-off-count]', model.offCalendarSourceCount);
-        renderWeek(); renderAgenda(); renderOffCalendar(); renderDetail(); renderRunning(); tick();
-        q('[data-week-shell]').hidden = state.view !== 'week'; q('[data-agenda-shell]').hidden = state.view !== 'agenda'; q('[data-group-controls]').hidden = state.view !== 'week';
+        renderOffCalendar(); renderDetail(); renderRunning(); tick();
+        if (state.view === 'day') renderDay(); else if (state.view === 'agenda') renderAgenda(); else renderWeek();
+        // Inactive views keep no controls, so hidden stale buttons can never be focused, selected or counted.
+        if (state.view !== 'day') for (const host of ['[data-day-content]', '[data-day-head]', '[data-day-unknown]', '[data-day-picker]']) q(host).replaceChildren();
+        if (state.view !== 'week') q('[data-week-content]').replaceChildren();
+        if (state.view !== 'agenda') { q('[data-agenda-content]').replaceChildren(); q('[data-agenda-filters]').replaceChildren(); }
+        for (const view of ['day', 'week', 'agenda']) q(`[data-${view}-shell]`).hidden = state.view !== view;
+        if (state.view === 'day') { fitUnknown(); placeDayPicks(); }
+        q('[data-group-controls]').hidden = state.view !== 'week'; q('[data-day-picker]').hidden = state.view !== 'day'; q('[data-agenda-filters]').hidden = state.view !== 'agenda';
         root.querySelectorAll('[data-action="view"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.view)));
         root.querySelectorAll('[data-action="group"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.groupBy)));
         q('[data-group-select]').value = state.groupBy;
         for (const [element, top, left] of scrolls) { element.scrollTop = top; element.scrollLeft = left; }
-        if (active) [...(drawer.open ? drawer : root).querySelectorAll('[data-focus-key]')].find(b => b.dataset.focusKey === active && b.getClientRects().length)?.focus({ preventScroll: true });
+        if (active) {
+            const scope = drawer.open ? drawer : root;
+            const target = [...scope.querySelectorAll('[data-focus-key]')].find(b => b.dataset.focusKey === active && b.getClientRects().length && !b.disabled)
+                ?? (drawer.open ? null : q(state.view === 'day' ? '.tt-day-pick[aria-pressed=true]' : `[data-action="view"][data-id="${state.view}"]`));
+            target?.focus({ preventScroll: true });
+        }
     }
     async function ensureModules() {
         if (modules) return modules;
@@ -376,7 +620,7 @@ export default function (view) {
         window.addEventListener('online', () => { void monitor.reconnect(); void forecastMonitor.refresh(); }, { signal: session.signal });
     }
     function stop() {
-        lifetime++; session?.abort(); clearInterval(clockTimer); forecastMonitor?.stop();
+        lifetime++; session?.abort(); clearInterval(clockTimer); clearTimeout(highlightTimer); state.highlight = null; forecastMonitor?.stop();
         themeObserver?.disconnect();
         connectionCleanup?.(); connectionCleanup = undefined; liveMonitor?.stop(); liveMonitor = undefined;
     }
@@ -414,7 +658,7 @@ export default function (view) {
             forecastMonitor = createForecastMonitor(() => api.ajax({ url: api.getUrl('TaskTimeline/Forecast'), type: 'GET', dataType: 'json' }), {
                 onForecast(response) {
                     modules.model.buildTimelineModel(response, state); // validate before replacing a successful forecast
-                    state.forecast = response; render(); void connectLive(ticket);
+                    state.forecast = response; state.highlight = null; render(); void connectLive(ticket);
                 },
                 onStatus(status) {
                     forecastStatus = status;
@@ -434,11 +678,8 @@ export default function (view) {
         } catch { if (ticket === lifetime) { forecastStatus = 'stale'; message(); } }
     }
     function updateSelection() {
-        for (const control of root.querySelectorAll('[data-action="select"]')) {
-            const selected = control.dataset.id === state.selectedTaskId;
-            control.setAttribute('aria-pressed', String(selected));
-            if (control.classList.contains('tt-task-name')) control.closest('.tt-task-row').classList.toggle('tt-selected', selected);
-        }
+        for (const control of root.querySelectorAll('[data-action="select-start"]')) control.setAttribute('aria-pressed', String(control.dataset.occurrenceId === state.resolved.occurrenceId));
+        for (const control of root.querySelectorAll('[data-action="select"]')) control.setAttribute('aria-pressed', String(!state.resolved.occurrenceId && control.dataset.id === state.resolved.taskId));
     }
     function openDetails(opener) {
         if (!compact.matches || drawer.open) return;
@@ -449,7 +690,14 @@ export default function (view) {
         const opener = [...root.querySelectorAll('[data-focus-key]')].find(control => control.dataset.focusKey === drawerOpenerKey && !drawer.contains(control) && control.getClientRects().length);
         (opener || q('[data-action="view"][data-id="week"]'))?.focus({ preventScroll: true });
     }, { signal: events.signal });
+    drawer.addEventListener('click', event => { if (event.target === drawer) drawer.close(); }, { signal: events.signal });
     compact.addEventListener('change', event => { if (!event.matches && drawer.open) drawer.close(); }, { signal: events.signal });
+    const dayResize = new ResizeObserver(() => {
+        if (q('[data-day-unknown]').clientWidth !== unknownWidth) fitUnknown();
+        const picks = q('.tt-day-picks'); if (picks) edgeFade(picks);
+    });
+    dayResize.observe(q('[data-day-unknown]')); dayResize.observe(q('[data-day-picker]'));
+    events.signal.addEventListener('abort', () => dayResize.disconnect());
     root.addEventListener('click', event => {
         const control = event.target.closest('button[data-action]');
         if (!control || !root.contains(control)) return;
@@ -462,12 +710,17 @@ export default function (view) {
         if (!state.model) return;
         if (action === 'off-toggle') { saveOffScroll(); state.offCollapsed = !state.offCollapsed; applyOffCollapse(); return; }
         if (action === 'off-reason') { state.offReason = id; renderOffCalendar(); q(`[data-off-tabs] [data-id="${id}"]`)?.focus({ preventScroll: true }); return; }
-        if (action === 'select') {
-            state.selectedTaskId = id; renderDetail(); updateSelection(); openDetails(control); return;
-        }
+        if (action === 'select-start') { select(id, Number(control.dataset.start), control); return; }
+        if (action === 'select') { select(id, null, control); return; }
+        if (action === 'highlight') { startHighlight(id); return; }
         if (action === 'view') state.view = id;
         else if (action === 'group') state.groupBy = id;
         else if (action === 'collapse') { if (state.collapsed.has(id)) state.collapsed.delete(id); else state.collapsed.add(id); }
+        else if (action === 'open-day' || action === 'pick-day') { state.dayKey = id; if (action === 'open-day') state.view = 'day'; }
+        else if (action === 'day-step') { const next = state.days[state.days.findIndex(day => day.key === state.dayKey) + Number(id)]; if (next) state.dayKey = next.key; }
+        else if (action === 'agenda-filter') state.agendaCategory = id ?? null;
+        else if (action === 'agenda-overlaps') state.agendaOverlapsOnly = !state.agendaOverlapsOnly;
+        else if (action === 'unknown-toggle') state.unknownExpanded = !state.unknownExpanded;
         render();
     }, { signal: events.signal });
     q('[data-group-select]').addEventListener('change', event => {

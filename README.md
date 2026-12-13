@@ -26,7 +26,7 @@ Forecasts are projections, not execution guarantees. Jellyfin remains responsibl
 
 The following are needed for the plugin to run:
 
-- [Jellyfin 12.2](https://github.com/jellyfin/jellyfin/releases/tag/v12.2) or newer.
+- [Jellyfin 12.4](https://github.com/jellyfin/jellyfin/releases/tag/v12.4) or newer.
 - A Jellyfin administrator account to open Task Timeline.
 
 ### Automatic (recommended)

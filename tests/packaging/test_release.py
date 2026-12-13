@@ -63,7 +63,7 @@ class ReleaseTests(unittest.TestCase):
             manifest = json.loads((output / 'manifest.json').read_text())
             entry = manifest[0]['versions'][0]
             self.assertEqual('1.2.3.0', entry['version'])
-            self.assertEqual('12.2.0.0', entry['targetAbi'])
+            self.assertEqual('12.4.0.0', entry['targetAbi'])
             self.assertEqual('## Features\n\n* First release', entry['changelog'])
             archive = output / 'tasktimeline_1.2.3.0.zip'
             self.assertEqual(hashlib.md5(archive.read_bytes()).hexdigest(), entry['checksum'])
@@ -96,7 +96,7 @@ class ReleaseTests(unittest.TestCase):
             metadata = json.loads((output / 'meta.json').read_text())
             self.assertEqual('1.2.3.4', metadata['version'])
             self.assertIn('1.2.3+4.gabcdef.dirty', metadata['changelog'])
-            self.assertEqual('12.2.0.0', metadata['targetAbi'])
+            self.assertEqual('12.4.0.0', metadata['targetAbi'])
             self.assertEqual([dll], metadata['assemblies'])
             self.assertEqual('tasktimeline-catalog.svg', metadata['imagePath'])
             self.assertEqual((ROOT / 'docs/assets/branding/tasktimeline-catalog.svg').read_bytes(),

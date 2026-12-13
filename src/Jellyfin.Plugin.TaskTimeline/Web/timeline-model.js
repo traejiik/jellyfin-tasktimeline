@@ -107,6 +107,7 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
     const occurrences = forecast.occurrences.map(o => ({ ...o, start: Date.parse(o.projectedStart), end: o.estimatedEnd ? Date.parse(o.estimatedEnd) : null,
         task: taskMap.get(o.taskId), overlaps: forecast.overlaps.filter(p => p.firstOccurrenceId === o.occurrenceId || p.secondOccurrenceId === o.occurrenceId) }));
     const occurrenceMap = new Map(occurrences.map(o => [o.occurrenceId, o]));
+    for (const o of occurrences) o.partners = o.overlaps.map(p => occurrenceMap.get(p.firstOccurrenceId === o.occurrenceId ? p.secondOccurrenceId : p.firstOccurrenceId)).filter(Boolean);
     const pairs = forecast.overlaps.map(p => ({ ...p, first: occurrenceMap.get(p.firstOccurrenceId), second: occurrenceMap.get(p.secondOccurrenceId) }));
     for (const task of tasks) {
         task.occurrences = occurrences.filter(o => o.taskId === task.taskId).sort((a, b) => a.start - b.start);
@@ -124,4 +125,129 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
         offCalendar, offCalendarGroups: offCalendarGroups(offCalendar, noTriggerTasks),
         offCalendarSourceCount: forecast.triggers.filter(s => s.projectionStatus !== 'projected').length,
         noTriggerTasks, overlapPairCount: pairs.length, now };
+}
+
+const byStart = (a, b) => a.start - b.start || a.occurrenceId.localeCompare(b.occurrenceId);
+
+export function summarizeDays(model) {
+    const { axis, occurrences, pairs, now } = model;
+    return axis.days.map(day => {
+        const inside = instant => instant > day.start && instant < day.end;
+        const list = occurrences.filter(o => o.start >= day.start && o.start < day.end).sort(byStart);
+        const ids = new Set(list.map(o => o.occurrenceId));
+        return { key: day.key, start: day.start, end: day.end, occurrences: list,
+            overlapPairCount: pairs.filter(p => ids.has(p.firstOccurrenceId) || ids.has(p.secondOccurrenceId)).length,
+            from: inside(axis.rangeStart) ? axis.rangeStart : null, until: inside(axis.rangeEnd) ? axis.rangeEnd : null,
+            containsNow: now >= day.start && now < day.end };
+    });
+}
+
+// Week view columns, Monday (0) to Sunday (6). The forecast covers seven days from now, so today's
+// weekday also holds next week's starts before now; a column lists its starts by time of day.
+export function weekColumns(days) {
+    const columns = Array.from({ length: 7 }, (_, weekday) => ({ weekday, days: [], occurrences: [], overlapPairCount: 0, containsNow: false, openKey: null }));
+    const timeOfDay = new Map();
+    for (const day of days) {
+        const [year, month, date] = day.key.split('-').map(Number);
+        const column = columns[(new Date(Date.UTC(year, month - 1, date)).getUTCDay() + 6) % 7];
+        column.days.push(day);
+        column.containsNow ||= day.containsNow;
+        for (const o of day.occurrences) { timeOfDay.set(o, o.start - day.start); column.occurrences.push(o); }
+    }
+    for (const column of columns) {
+        column.occurrences.sort((a, b) => timeOfDay.get(a) - timeOfDay.get(b) || byStart(a, b));
+        column.overlapPairCount = new Set(column.occurrences.flatMap(o => o.overlaps)).size;
+        column.openKey = (column.days.find(d => d.occurrences.length) ?? column.days[0])?.key ?? null;
+    }
+    return columns;
+}
+
+export function defaultDayKey(days, now) {
+    return (days.find(day => day.occurrences.some(o => o.start >= now)) ?? days[0])?.key ?? null;
+}
+
+export function resolveSelection(model, { taskId, start } = {}) {
+    const task = model.tasks.find(t => t.taskId === taskId);
+    if (!task) {
+        if (model.nextStart) return { taskId: model.nextStart.taskId, occurrenceId: model.nextStart.occurrenceId };
+        return { taskId: model.tasks[0]?.taskId ?? null, occurrenceId: null };
+    }
+    if (start === null || start === undefined) return { taskId, occurrenceId: null };
+    const match = task.occurrences.find(o => o.start === start) ?? task.occurrences.find(o => o.start >= model.now) ?? task.occurrences[0];
+    return { taskId, occurrenceId: match?.occurrenceId ?? null };
+}
+
+// Day view geometry. Pixels are derived as ms * hourPx / HOUR so whole minutes stay exact.
+export function buildDayTimeline(day, { rangeStart, rangeEnd, now, hourPx = 96, minBlockPx = 36, gapPx = 4, tallPx = 56 } = {}) {
+    const px = ms => ms * hourPx / HOUR;
+    const minMs = minBlockPx * HOUR / hourPx;
+    const hourCount = Math.round((day.end - day.start) / HOUR);
+    const extents = day.occurrences.map(o => {
+        const reach = o.start + Math.max(minMs, (o.end ?? o.start) - o.start);
+        return { o, from: o.start, to: Math.min(day.end, reach) };
+    });
+    const kindOf = h => {
+        const a = day.start + h * HOUR, b = Math.min(day.end, a + HOUR);
+        if (extents.some(x => x.from < b && x.to > a)) return 'busy';
+        return b <= rangeStart || a >= rangeEnd ? 'outside' : 'quiet';
+    };
+    const segments = [];
+    for (let h = 0; h < hourCount;) {
+        const kind = kindOf(h);
+        let last = h;
+        while (last + 1 < hourCount && kindOf(last + 1) === kind) last++;
+        const start = day.start + h * HOUR, end = Math.min(day.end, day.start + (last + 1) * HOUR), hours = last - h + 1;
+        const segment = { kind, start, end, hours, containsNow: now >= start && now < end };
+        if (kind === 'busy') Object.assign(segment, busyLayout(segment, extents, { px, hourPx, minBlockPx, gapPx, tallPx, now, dayEnd: day.end }));
+        segments.push(segment);
+        h = last + 1;
+    }
+    return segments;
+}
+
+function busyLayout(segment, extents, { px, hourPx, minBlockPx, gapPx, tallPx, now, dayEnd }) {
+    const height = segment.hours * hourPx;
+    const events = extents.filter(x => x.from >= segment.start && x.from < segment.end).map(({ o }) => {
+        const top = px(o.start - segment.start);
+        const full = Math.max(minBlockPx, px((o.end ?? o.start) - o.start));
+        const shown = Math.min(full, height - top);
+        // Only a real estimated end after midnight continues; the drawn minimum and unknown durations never do.
+        return { occurrence: o, top, height: shown, tall: shown >= tallPx, continues: o.end !== null && o.end > dayEnd };
+    }).sort((a, b) => a.top - b.top || a.occurrence.occurrenceId.localeCompare(b.occurrence.occurrenceId));
+    const bottoms = [];
+    for (const event of events) {
+        let column = bottoms.findIndex(bottom => bottom + gapPx <= event.top);
+        if (column < 0) column = bottoms.length;
+        bottoms[column] = event.top + event.height;
+        event.column = column;
+    }
+    const columns = Math.max(1, bottoms.length);
+    const touches = (a, b) => b.top < a.top + a.height && a.top < b.top + b.height;
+    for (const event of events) {
+        event.columns = columns; event.span = 1;
+        for (let k = event.column + 1; k < columns && !events.some(other => other.column === k && touches(event, other)); k++) event.span++;
+    }
+    return { height, events,
+        hourMarks: Array.from({ length: segment.hours }, (_, i) => ({ instant: segment.start + i * HOUR, top: i * hourPx })),
+        nowTop: segment.containsNow ? px(now - segment.start) : null };
+}
+
+export function filterOccurrences(occurrences, { category = null, overlapsOnly = false } = {}) {
+    return occurrences.filter(o => (category === null || o.task?.category === category) && (!overlapsOnly || o.partners.length > 0));
+}
+
+// One outlined span from the first to the last lit row; rows between stay unlit.
+export function highlightBlocks(occurrences, litIds) {
+    const lit = o => litIds.has(o.occurrenceId);
+    const first = occurrences.findIndex(lit), last = occurrences.findLastIndex(lit);
+    const block = (rows, highlighted) => ({ highlighted, rows: rows.map(occurrence => ({ occurrence, lit: highlighted && lit(occurrence) })) });
+    const blocks = first < 0 ? [block(occurrences, false)]
+        : [block(occurrences.slice(0, first), false), block(occurrences.slice(first, last + 1), true), block(occurrences.slice(last + 1), false)];
+    return blocks.filter(b => b.rows.length);
+}
+
+// The clicked start plus those of its API partners that start on the same day's list.
+export function highlightIds(occurrence, dayOccurrences) {
+    const onDay = new Set(dayOccurrences.map(o => o.occurrenceId));
+    return new Set([occurrence.occurrenceId, ...occurrence.partners.map(p => p.occurrenceId).filter(id => onDay.has(id))]);
 }
