@@ -28,6 +28,9 @@ const { chromium } = require('playwright');
             });
         });
         await page.goto(`${base}/web/`);
+        // The login page may list user tiles and hide the manual form behind "Manual Login".
+        await page.locator('#txtManualName:visible, button:has-text("Manual Login"):visible').first().waitFor();
+        if (!(await page.locator('#txtManualName').isVisible())) await page.getByRole('button', { name: 'Manual Login' }).click();
         await page.locator('#txtManualName').fill(username);
         await page.locator('#txtManualPassword').fill(password);
         await page.getByRole('button', { name: 'Sign In', exact: true }).click();

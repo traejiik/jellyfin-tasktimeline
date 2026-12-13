@@ -58,6 +58,9 @@ async function checkContrast(page, root) {
     });
     try {
         await page.goto(`${base}/web/`);
+        // The login page may list user tiles and hide the manual form behind "Manual Login".
+        await page.locator('#txtManualName:visible, button:has-text("Manual Login"):visible').first().waitFor();
+        if (!(await page.locator('#txtManualName').isVisible())) await page.getByRole('button', { name: 'Manual Login' }).click();
         await page.locator('#txtManualName').fill(process.env.JELLYTEST_USERNAME);
         await page.locator('#txtManualPassword').fill(process.env.JELLYTEST_PASSWORD);
         await page.getByRole('button', { name: 'Sign In', exact: true }).click();
