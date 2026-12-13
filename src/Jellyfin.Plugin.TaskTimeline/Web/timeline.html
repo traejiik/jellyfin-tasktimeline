@@ -210,7 +210,7 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .tt-mark{background:var(--tt-warn);color:#101010;font-weight:700}
 .tt-chip>.tt-mark{padding:0 7px}
 .tt-chip[aria-pressed=true],.tt-block[aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
-.tt-week-content{--tt-days:8}
+.tt-week-content{--tt-days:7;min-width:calc(240px + var(--tt-days) * 96px)}
 .tt-week-head,.tt-week-row{display:grid;grid-template-columns:240px repeat(var(--tt-days),minmax(96px,1fr))}
 .tt-week-head{position:sticky;top:0;z-index:4;border-bottom:1px solid var(--tt-line)}
 .tt-week-corner{position:sticky;left:0;z-index:5;display:flex;align-items:flex-end;padding:14px 18px}
@@ -332,7 +332,7 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 <span><i class="tt-chip" aria-hidden="true"><span>03:00</span></i>Projected start, server time</span>
 <span><i class="tt-chip tt-chip-hot" aria-hidden="true"><span class="tt-mark">!</span><span>03:00</span></i>Overlaps another task</span>
 <span><i class="tt-none" aria-hidden="true">–</i>No start that day</span>
-<span><i class="tt-swatch tt-today" aria-hidden="true"></i>Today; the first and last days are partial</span>
+<span><i class="tt-swatch tt-today" aria-hidden="true"></i>Today, with next week's starts before now</span>
 </div></section>
 </div></div></section>
 <section data-agenda-shell hidden><div class="tt-shell"><div class="tt-panel tt-cal">

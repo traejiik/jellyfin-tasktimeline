@@ -178,31 +178,26 @@ export default function (view) {
         control.setAttribute('aria-pressed', String(!state.resolved.occurrenceId && taskId === state.resolved.taskId));
         return control;
     }
-    function dayNote(day) {
-        const parts = day.containsNow ? ['Today'] : [];
-        if (day.from !== null) parts.push(`from ${clock(day.from)}`);
-        else if (day.until !== null) parts.push(`until ${clock(day.until)}`);
-        else parts.push(plural(day.occurrences.length, 'start'));
-        return parts.join(' · ');
-    }
     function taskSummary(task) {
         const projected = task.sources.filter(s => s.projectionStatus === 'projected').map(s => s.summary);
         const when = projected.length ? projected.join(', ') : task.sources.length ? 'Start time unknown' : 'No configured triggers';
         return `${when} · last ${duration(task.lastExecution?.durationMs)}`;
     }
     function renderWeek() {
-        const host = q('[data-week-content]'), model = state.model, days = state.days;
+        const host = q('[data-week-content]'), model = state.model, columns = modules.model.weekColumns(state.days);
         host.replaceChildren();
-        host.style.setProperty('--tt-days', days.length);
-        host.style.minWidth = `${240 + days.length * 96}px`;
+        host.style.setProperty('--tt-days', columns.length);
         const head = node('div', 'tt-week-head');
         head.append(node('div', 'tt-week-corner tt-eyebrow', 'Task · trigger'));
-        for (const day of days) {
-            const heading = button('', 'open-day', day.key, `tt-week-day${day.containsNow ? ' tt-today' : ''}`);
-            heading.setAttribute('aria-label', `Open ${longDate(day.start)} in Day view`);
-            const title = node('span'); title.append(node('strong', '', weekday(day.start)), document.createTextNode(` ${dayNumber(day.start)}`));
-            heading.append(title, node('span', 'tt-mono', dayNote(day)));
-            if (day.overlapPairCount) heading.append(node('span', 'tt-warn-text', plural(day.overlapPairCount, 'overlap')));
+        for (const column of columns) {
+            const openDay = column.days.find(d => d.key === column.openKey);
+            const name = weekday(column.days[0]?.start ?? Date.UTC(2024, 0, 1 + column.weekday, 12));
+            const heading = button('', 'open-day', column.openKey ?? '', `tt-week-day${column.containsNow ? ' tt-today' : ''}`);
+            if (openDay) heading.setAttribute('aria-label', `Open ${longDate(openDay.start)} in Day view`);
+            else heading.disabled = true;
+            const count = plural(column.occurrences.length, 'start');
+            heading.append(node('strong', '', name), node('span', 'tt-mono', column.containsNow ? `Today · ${count}` : count));
+            if (column.overlapPairCount) heading.append(node('span', 'tt-warn-text', plural(column.overlapPairCount, 'overlap')));
             head.append(heading);
         }
         host.append(head);
@@ -222,14 +217,15 @@ export default function (view) {
                 const info = node('div', 'tt-week-task');
                 info.append(node('strong', '', task.name), node('span', 'tt-mono', taskSummary(task)));
                 row.append(info);
-                for (const day of days) {
-                    const cell = node('div', `tt-week-cell${day.containsNow ? ' tt-today' : ''}`);
-                    const starts = day.occurrences.filter(o => o.taskId === task.taskId);
+                for (const column of columns) {
+                    const cell = node('div', `tt-week-cell${column.containsNow ? ' tt-today' : ''}`);
+                    const starts = column.occurrences.filter(o => o.taskId === task.taskId);
                     if (!starts.length) cell.append(hidden(node('span', 'tt-none', '–')));
                     for (const o of starts) {
                         const chip = startControl(o, `tt-chip${o.partners.length ? ' tt-chip-hot' : ''}`);
                         if (o.partners.length) chip.append(hidden(node('span', 'tt-mark', '!')));
                         chip.append(node('span', '', clock(o.start)));
+                        chip.title = `${longDate(o.start)}, ${clock(o.start)}`;
                         cell.append(chip);
                     }
                     row.append(cell);

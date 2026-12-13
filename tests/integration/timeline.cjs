@@ -100,8 +100,9 @@ async function checkContrast(page, root) {
         }
         const native = await page.evaluate(() => window.ApiClient.getScheduledTasks());
         assert.equal(await root.locator('.tt-week-row').count(), native.length);
-        const weekDays = await root.locator('.tt-week-day').count();
-        assert.ok(weekDays >= 7 && weekDays <= 9, `Week shows 7 to 9 days, saw ${weekDays}`);
+        assert.equal(await root.locator('.tt-week-day').count(), 7, 'Week shows one column per weekday');
+        assert.match(await root.locator('.tt-week-day strong').first().textContent(), /^Mon/);
+        assert.equal(await root.locator('.tt-week-day.tt-today').count(), 1);
         const firstChip = root.locator('[data-week-content] .tt-chip').first();
         if (await firstChip.count()) {
             assert.match(await firstChip.getAttribute('aria-label'), / at .*last run /);

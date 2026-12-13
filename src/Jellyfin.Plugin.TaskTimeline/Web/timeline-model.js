@@ -142,6 +142,26 @@ export function summarizeDays(model) {
     });
 }
 
+// Week view columns, Monday (0) to Sunday (6). The forecast covers seven days from now, so today's
+// weekday also holds next week's starts before now; a column lists its starts by time of day.
+export function weekColumns(days) {
+    const columns = Array.from({ length: 7 }, (_, weekday) => ({ weekday, days: [], occurrences: [], overlapPairCount: 0, containsNow: false, openKey: null }));
+    const timeOfDay = new Map();
+    for (const day of days) {
+        const [year, month, date] = day.key.split('-').map(Number);
+        const column = columns[(new Date(Date.UTC(year, month - 1, date)).getUTCDay() + 6) % 7];
+        column.days.push(day);
+        column.containsNow ||= day.containsNow;
+        for (const o of day.occurrences) { timeOfDay.set(o, o.start - day.start); column.occurrences.push(o); }
+    }
+    for (const column of columns) {
+        column.occurrences.sort((a, b) => timeOfDay.get(a) - timeOfDay.get(b) || byStart(a, b));
+        column.overlapPairCount = new Set(column.occurrences.flatMap(o => o.overlaps)).size;
+        column.openKey = (column.days.find(d => d.occurrences.length) ?? column.days[0])?.key ?? null;
+    }
+    return columns;
+}
+
 export function defaultDayKey(days, now) {
     return (days.find(day => day.occurrences.some(o => o.start >= now)) ?? days[0])?.key ?? null;
 }

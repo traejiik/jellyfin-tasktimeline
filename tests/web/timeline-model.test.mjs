@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -126,6 +126,25 @@ test('day summaries mark partial days, today and per-day pairs', () => {
     assert.equal(days[0].overlapPairCount, 1);
     assert.equal(days[1].overlapPairCount, 0);
     assert.deepEqual(days.map(d => d.containsNow), [true, false, false, false, false, false, false, false]);
+});
+
+test('week columns run Monday to Sunday and fold the repeated weekday into today', () => {
+    const fixture = forecastFixture();
+    fixture.occurrences.push({ occurrenceId: 'o2', taskId: 'a', sourceId: 's0', projectedStart: '2026-11-17T08:00:00Z', startBasis: 'calendarRule', lastRecordedDurationMs: 600000, estimatedEnd: '2026-11-17T08:10:00Z' });
+    const model = buildTimelineModel(fixture, { now: Date.parse('2026-11-10T11:00:00Z') });
+    const columns = weekColumns(summarizeDays(model));
+    assert.deepEqual(columns.map(c => c.weekday), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(columns.map(c => c.days.length), [1, 2, 1, 1, 1, 1, 1]);
+    assert.deepEqual(columns[1].days.map(d => d.key), ['2026-11-10', '2026-11-17']);
+    assert.deepEqual(columns.map(c => c.containsNow), [false, true, false, false, false, false, false]);
+    assert.deepEqual(columns[1].occurrences.map(o => o.occurrenceId), ['o2', 'o0', 'o1']);
+    assert.deepEqual(columns.map(c => c.overlapPairCount), [0, 1, 0, 0, 0, 0, 0]);
+    assert.equal(columns[1].openKey, '2026-11-10');
+    assert.equal(columns[0].openKey, '2026-11-16');
+    const late = buildTimelineModel(fixture, { now: Date.parse('2026-11-10T13:00:00Z') });
+    late.occurrences = late.occurrences.filter(o => o.occurrenceId === 'o2');
+    const lateDays = summarizeDays(late).map(d => ({ ...d, occurrences: d.occurrences.filter(o => o.occurrenceId === 'o2') }));
+    assert.equal(weekColumns(lateDays)[1].openKey, '2026-11-17');
 });
 
 test('default day is the next start, else the first day', () => {
