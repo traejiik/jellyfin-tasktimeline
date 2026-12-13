@@ -53,7 +53,7 @@
 .tt-muted,.tt-reason{color:var(--tt-muted)}
 .tt-small{font-size:.8rem}
 .tt-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tt-line)}
-.tt-header>*{min-height:32px}
+.tt-header>*{min-height:28px}
 .tt-identity,.tt-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tt-identity{font-size:1rem}
 .tt-logo{width:28px;height:28px}
@@ -65,11 +65,11 @@
 .tt-warn{background:color-mix(in srgb,var(--tt-warn) 18%,transparent);color:inherit}
 .tt-event{background:color-mix(in srgb,#e8c468 16%,transparent)}
 .tt-tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-/* Compact top bar control: 32px tall, its hit area still reaches 44px. */
+/* Top bar button: no taller than the 28px logo; its hit area still reaches 44px. */
 .tt-refresh svg{width:16px;height:16px;flex:0 0 16px}
-.tt-refresh{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-raised)}
-.tt-refresh::before{content:"";position:absolute;inset:-6px 0}
-.tt .tt-refresh{font-size:.9rem}
+.tt-refresh{position:relative;display:inline-flex;align-items:center;gap:8px;box-sizing:border-box;min-height:28px;padding:0 12px;line-height:1;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-raised)}
+.tt-refresh::before{content:"";position:absolute;inset:-8px 0}
+.tt .tt-refresh{font-size:.875rem}
 .tt-notice{font-size:.8rem;margin-top:12px!important;padding:10px 12px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);color:var(--tt-muted)}
 .tt-zone-warning{border:1px solid var(--tt-line);padding:12px;margin-top:12px}
 .tt-summary{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:32px}
@@ -322,8 +322,8 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 /* Phone header: one line, the refresh button keeps only its icon. */
 .tt-header{flex-wrap:nowrap;align-items:center}
 .tt-generated{display:none}
-.tt-refresh{width:32px;padding:0;justify-content:center}
-.tt-refresh::before{inset:-6px}
+.tt-refresh{width:28px;padding:0;justify-content:center}
+.tt-refresh::before{inset:-8px}
 .tt-refresh [data-refresh-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Phone Day view: the unknown-timing chips keep one line and scroll sideways. */
 .tt-unknown-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-inline:16px}
