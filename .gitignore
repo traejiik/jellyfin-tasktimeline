@@ -1,31 +1,29 @@
-# Local agent instructions and private planning
-[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
-[Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]
+# Agent instructions and local planning
+AGENTS.md
+CLAUDE.md
 /docs/superpowers/
-**/superpowers/
-/docs/regression.md
-/docs/ui.md
+graphify-out/
 .claude/
 .codex/
-graphify-out
 
-# Build, release and test output
-**/bin/
-**/obj/
+# Build, test and release output
+bin/
+obj/
+TestResults/
 /dist/
-/artifacts/
-/TestResults/
-**/__pycache__/
-*.pyc
+__pycache__/
 
-# Local editor, OS and credentials
+# Editor, OS and secrets
 .vs/
 .vscode/
 .idea/
+*.user
 .DS_Store
 .env
 .env.*
-*.user
 
-# Optional branding exports and local previews
+# Branding exports
 /docs/assets/branding/generated/
+
+# This plugin
+/artifacts/
