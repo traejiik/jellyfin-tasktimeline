@@ -6,5 +6,5 @@ Explain the problem and resulting behavior.
 
 List the checks run and any limits. Include Jellytest results when runtime behavior changes.
 
-- Target `development` from `feat/<topic>`.
-- Add a `feature`, `fix`, `documentation`, or `maintenance` label.
+- Target `development` from a `feat/`, `fix/`, `docs/`, `test/` or `chore/<topic>` branch.
+- Add an `enhancement`, `bug`, `documentation` or `skip-changelog` label, and `breaking` too when users must act.
