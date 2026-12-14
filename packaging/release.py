@@ -111,6 +111,17 @@ def format_changelog(notes):
     return re.sub(r'\A(?:\s*<!--.*?-->\s*)+', '', notes, flags=re.DOTALL).strip()
 
 
+FEED_URL = 'https://raw.githubusercontent.com/traejiik/tjk-plugins/main/jellyfin-manifest.json'
+
+
+def release_notes(changelog, target_abi, repository):
+    """The GitHub release body: the changelog, then the footer every tjk plugin's release shares."""
+    return (f'{changelog}\n\n---\n\n**Requires** Jellyfin {target_abi}.\n\n'
+            f'**Install** from the TJK Plugins repository (`{FEED_URL}`); '
+            f'the [README](https://github.com/{repository}#readme) has the steps.\n\n'
+            '**Verify** a downloaded ZIP with the attached SHA-256 checksum.\n')
+
+
 def package(template, publish, output, tag, repository, notes):
     version = version_from_tag(tag)
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
@@ -140,6 +151,7 @@ def package(template, publish, output, tag, repository, notes):
     release['sourceUrl'] = f'https://github.com/{repository}/releases/download/{tag}/{archive.name}'
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (output / f'{archive.name}.sha256').write_text(f'{hashlib.sha256(data).hexdigest()}  {archive.name}\n')
+    (output / 'release-notes.md').write_text(release_notes(release['changelog'], release['targetAbi'], repository))
 
 
 def main():
