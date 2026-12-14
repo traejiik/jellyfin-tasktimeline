@@ -75,7 +75,7 @@ jobs:
         run: >-
           gh release create "$RELEASE_TAG" dist/*.zip dist/*.sha256 dist/manifest.json
           --verify-tag --title "Task Timeline $RELEASE_TAG"
-          --notes-file artifacts/release-notes.md --latest
+          --notes-file dist/release-notes.md --latest
       - name: Refresh the combined plugin repository
         continue-on-error: true
         env:

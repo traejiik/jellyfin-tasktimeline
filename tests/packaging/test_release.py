@@ -65,6 +65,11 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual('1.2.3.0', entry['version'])
             self.assertEqual('12.4.0.0', entry['targetAbi'])
             self.assertEqual('## Features\n\n* First release', entry['changelog'])
+            notes = (output / 'release-notes.md').read_text()
+            self.assertTrue(notes.startswith('## Features\n\n* First release\n\n---\n'))
+            self.assertIn('**Requires** Jellyfin 12.4.0.0.', notes)
+            self.assertIn('[README](https://github.com/traejiik/jellyfin-tasktimeline#readme)', notes)
+            self.assertNotIn('release-notes.md', {p.name for p in output.glob('*.zip')})
             archive = output / 'tasktimeline_1.2.3.0.zip'
             self.assertEqual(hashlib.md5(archive.read_bytes()).hexdigest(), entry['checksum'])
             self.assertTrue(entry['sourceUrl'].endswith('/v1.2.3/tasktimeline_1.2.3.0.zip'))
