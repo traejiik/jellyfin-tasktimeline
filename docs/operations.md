@@ -41,7 +41,7 @@ Run `python3 tests/integration/forecast.py` against a test server with `JELLYTES
 
 The initial setup is committed directly to `development` and pushed to GitHub. Subsequent work uses branches named after the change's type (`feat/`, `fix/`, `docs/`, `test/` or `chore/<topic>`) and labeled PRs targeting `development`. Use smart-commit and concise imperative subjects. All work commits must reach `development`; prefer merge commits when retaining the individual work commits matters.
 
-Label every PR with `enhancement`, `bug`, `documentation` or `skip-changelog`, adding `breaking` when users must act. The labels group the changelog. CI validates branch naming, labels, packaging, C# formatting, compilation, forecast behavior, HTTP authorization and live-task lifecycle tests. Avoid worktrees; if necessary, clean them up immediately after use without losing unmerged work.
+Label every PR with `enhancement`, `bug`, `documentation` or `skip-changelog`, adding `breaking` when users must act. The labels group the changelog. CI validates branch naming, PR titles (plain sentences for the changelog, without a `feat:`-style prefix), labels, packaging, C# formatting, compilation, forecast behavior, HTTP authorization and live-task lifecycle tests. Avoid worktrees; if necessary, clean them up immediately after use without losing unmerged work.
 
 AGENTS.md and CLAUDE.md are intentionally local and ignored. All Superpowers work belongs in ignored `docs/superpowers/`. Durable public documentation belongs elsewhere under `docs/`.
 
