@@ -64,6 +64,26 @@ export function taskStateLabel(state) {
     return state === 'Idle' ? 'Not running' : state || 'Unknown';
 }
 
+// The Run now / Stop control follows Jellyfin's reported state; a request in flight disables it.
+export function taskCommand(state, pending = null) {
+    if (pending === 'start') return { action: null, label: 'Starting…' };
+    if (pending === 'stop') return { action: null, label: 'Stopping…' };
+    if (state === 'Running') return { action: 'stop', label: 'Stop' };
+    if (state === 'Cancelling') return { action: null, label: 'Stopping…' };
+    if (state === 'Idle') return { action: 'start', label: 'Run now' };
+    return { action: null, label: 'Run now' };
+}
+
+export function taskCommandError(error, action) {
+    const status = error?.status ?? error?.response?.status;
+    if (status === 401) return 'Your session has ended. Sign in again to run tasks.';
+    if (status === 403) return 'Only administrators can run or stop tasks.';
+    if (status === 404) return 'Jellyfin no longer has this task. Refresh the timeline.';
+    return action === 'stop'
+        ? 'Jellyfin did not stop the task. Try again, and check the server logs if it keeps failing.'
+        : 'Jellyfin did not start the task. Try again, and check the server logs if it keeps failing.';
+}
+
 export function forecastActivity(status, hasForecast) {
     if (status === 'loading') return hasForecast ? 'Refreshing…' : 'Loading…';
     if (status === 'forbidden') return 'Administrator access required';

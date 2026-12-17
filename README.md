@@ -5,7 +5,7 @@
 
 ## About
 
-Task Timeline shows Jellyfin's scheduled tasks on a calendar in the administration dashboard. It is read-only: Jellyfin still runs the tasks and owns their triggers.
+Task Timeline shows Jellyfin's scheduled tasks on a calendar in the administration dashboard. It doesn't change schedules: Jellyfin still runs the tasks and owns their triggers.
 
 ## Installation
 
@@ -35,6 +35,7 @@ Download the ZIP from [Releases](https://github.com/traejiik/jellyfin-tasktimeli
 - **Overlaps** between tasks, estimated from each task's last run.
 - **Live progress** of running tasks, as Jellyfin reports it.
 - **Details** for each start: its overlaps, later starts this week, triggers and last result.
+- **Run now** from a task's details, or stop it while it runs.
 - **Follows your theme**, on desktop and phone.
 
 Forecasts are projections, not guarantees.

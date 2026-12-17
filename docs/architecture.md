@@ -1,6 +1,6 @@
 # Architecture
 
-One C# plugin assembly with embedded web assets, no additional runtime service, and no frontend build requirement. The plugin exposes a read-only forecast API. The product page presents Day, Week and Agenda views; the opt-in development diagnostic remains separate.
+One C# plugin assembly with embedded web assets, no additional runtime service, and no frontend build requirement. The plugin exposes a read-only forecast API; the page's only write actions, Run now and Stop, call Jellyfin's own endpoints. The product page presents Day, Week and Agenda views; the opt-in development diagnostic remains separate.
 
 | Location | Responsibility |
 | --- | --- |
@@ -20,7 +20,7 @@ Source versions remain at zero. Release builds receive version properties throug
 
 `TaskSnapshotReader` reads the public Jellyfin task API once per request into copied input records. `ForecastBuilder` assembles the response, `CalendarProjector` calculates supported calendar rules, and `OverlapDetector` finds pairs between different tasks. Calculations take explicit time, timezone and cancellation inputs. The HTTP endpoint uses the server timezone and Jellyfin's `RequiresElevation` policy.
 
-There is no history store, scheduler mutation, private timer access, or forecast cache. Native live task updates remain separate from the forecast response. The normal page and diagnostic share `task-updates.js`; only the diagnostic can manually start its controlled test tasks.
+There is no history store, trigger editing, private timer access, or forecast cache. Native live task updates remain separate from the forecast response. The normal page and diagnostic share `task-updates.js`. The task details panel can start or stop a task through Jellyfin's administrator-only `POST`/`DELETE /ScheduledTasks/Running/{id}`; the plugin adds no write endpoint. The diagnostic can still start only its controlled test tasks.
 
 `timeline.html` contains scoped styles and semantic regions. `timeline.js` owns native page lifecycle, authenticated resource loading, rendering and interaction; `timeline-model.js` handles date-axis construction, day and week layout, selection and overlap highlighting, and joins existing API objects. Pure modules have no relative imports: controllers fetch fixed named embedded resources through authenticated native AJAX, import temporary Blob URLs and revoke them. There is no external font or canvas runtime dependency.
 

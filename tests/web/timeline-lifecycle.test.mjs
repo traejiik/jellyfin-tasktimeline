@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createForecastMonitor } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline.js';
+import { createForecastMonitor, sendTaskCommand, settleTaskCommand } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline.js';
 
 test('forecast rejects old responses and preserves successful data on refresh failure', async () => {
     let resolve;
@@ -43,4 +43,25 @@ test('a previous opening cannot install an extra polling timer after reopening',
         assert.equal(timers.size, 1);
         monitor.stop(); assert.equal(timers.size, 0);
     } finally { globalThis.setInterval = originalSet; globalThis.clearInterval = originalClear; }
+});
+
+test('task commands call the native running-task endpoint with an encoded ID', async () => {
+    const calls = [];
+    const api = { getUrl: path => `/base/${path}`, ajax: async request => { calls.push(request); } };
+    await sendTaskCommand(api, 'start', 'a/b');
+    await sendTaskCommand(api, 'stop', 'id1');
+    assert.deepEqual(calls, [
+        { url: '/base/ScheduledTasks/Running/a%2Fb', type: 'POST' },
+        { url: '/base/ScheduledTasks/Running/id1', type: 'DELETE' }
+    ]);
+    await assert.rejects(sendTaskCommand(api, 'delete', 'id1'));
+    assert.equal(calls.length, 2);
+});
+
+test('a sent command stays pending until the state changes or its short wait ends', () => {
+    const entry = { sending: false, from: 'Idle', until: 1000 };
+    assert.equal(settleTaskCommand({ ...entry, sending: true }, 'Running', 2000), false, 'still sending');
+    assert.equal(settleTaskCommand(entry, 'Idle', 999), false);
+    assert.equal(settleTaskCommand(entry, 'Running', 999), true);
+    assert.equal(settleTaskCommand(entry, 'Idle', 1000), true, 'a run too short to observe');
 });

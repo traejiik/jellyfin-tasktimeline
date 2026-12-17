@@ -292,6 +292,12 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 @keyframes tt-lit-1{0%{background-color:transparent;animation-timing-function:ease-out}6%,60%{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent);animation-timing-function:ease-in-out}100%{background-color:transparent}}
 @media(prefers-reduced-motion:reduce){.tt-flash,.tt-lit{animation:none}.tt-lit{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent)}}
 .tt-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.tt-command{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.tt-command-button{position:relative;display:inline-flex;align-items:center;box-sizing:border-box;min-height:32px;padding:0 14px;line-height:1;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-raised);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.tt-command-button::before{content:"";position:absolute;inset:-6px 0}
+.tt-command-button:hover:not([aria-disabled=true]){background:color-mix(in srgb,currentColor 14%,transparent)}
+.tt-command-button[aria-disabled=true]{cursor:default;opacity:.6}
+.tt-command-error{margin:0;color:color-mix(in srgb,var(--tt-warn) 70%,currentColor)}
 .tt-detail-head .tt-icon-button{margin:-10px -10px 0 0}
 .tt-when{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);overflow:hidden}
 .tt-when>div{display:flex;flex-direction:column;gap:2px;padding:12px 14px}

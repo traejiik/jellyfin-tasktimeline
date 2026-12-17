@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, taskCommand, taskCommandError } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -254,4 +254,21 @@ test('only a run that really ends after midnight is marked as continuing', () =>
     assert.equal(continuing(at('2026-11-10T23:55:00Z', '2026-11-10T23:55:01Z')), false);
     assert.equal(continuing(at('2026-11-10T23:50:00Z', null)), false);
     assert.equal(continuing(at('2026-11-10T23:50:00Z', '2026-11-11T00:40:00Z')), true);
+});
+
+test('run control follows the reported task state and a request in flight', () => {
+    assert.deepEqual(taskCommand('Idle'), { action: 'start', label: 'Run now' });
+    assert.deepEqual(taskCommand('Running'), { action: 'stop', label: 'Stop' });
+    assert.deepEqual(taskCommand('Cancelling'), { action: null, label: 'Stopping…' });
+    assert.deepEqual(taskCommand('Idle', 'start'), { action: null, label: 'Starting…' });
+    assert.deepEqual(taskCommand('Running', 'stop'), { action: null, label: 'Stopping…' });
+    assert.equal(taskCommand(undefined).action, null, 'an unknown state offers no command');
+});
+
+test('refused commands explain what to do and never read as success', () => {
+    assert.match(taskCommandError({ status: 403 }, 'start'), /administrators/);
+    assert.match(taskCommandError({ response: { status: 404 } }, 'start'), /Refresh the timeline/);
+    assert.match(taskCommandError({ status: 401 }, 'stop'), /Sign in/);
+    assert.match(taskCommandError(new Error('offline'), 'start'), /did not start/);
+    assert.match(taskCommandError({ status: 500 }, 'stop'), /did not stop/);
 });

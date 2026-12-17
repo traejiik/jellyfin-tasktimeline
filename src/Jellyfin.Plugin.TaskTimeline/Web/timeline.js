@@ -31,6 +31,17 @@ export function createForecastMonitor(loadForecast, { onForecast, onStatus }) {
     };
 }
 
+// Run now and Stop use Jellyfin's own administrator-only endpoints; the plugin adds no write API.
+export function sendTaskCommand(api, command, taskId) {
+    if (command !== 'start' && command !== 'stop') return Promise.reject(new Error(`Unknown task command: ${command}`));
+    return api.ajax({ url: api.getUrl(`ScheduledTasks/Running/${encodeURIComponent(taskId)}`), type: command === 'stop' ? 'DELETE' : 'POST' });
+}
+
+// A sent command stays pending until Jellyfin reports a different state, or briefly for runs too short to observe.
+export function settleTaskCommand(entry, state, now) {
+    return !entry.sending && (state !== entry.from || now >= entry.until);
+}
+
 async function loadModule(api, name) {
     const source = await api.ajax({ url: api.getUrl('web/ConfigurationPage', { name }), type: 'GET', dataType: 'text' });
     const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
@@ -43,7 +54,7 @@ export default function (view) {
     const q = selector => root.querySelector(selector);
     const state = { forecast: null, model: null, days: [], selection: { taskId: null, start: null }, resolved: { taskId: null, occurrenceId: null }, groupBy: 'category',
         view: matchMedia('(max-width: 720px)').matches ? 'agenda' : 'week', dayKey: null, agendaCategory: null, agendaOverlapsOnly: false, highlight: null, unknownExpanded: false,
-        collapsed: new Set(), observedTasks: new Map(), offReason: 'timingUnknown', offCollapsed: false, offScroll: new Map() };
+        collapsed: new Set(), observedTasks: new Map(), offReason: 'timingUnknown', offCollapsed: false, offScroll: new Map(), commands: new Map() };
     let highlightTimer, highlightCount = 0;
     let modules, modulePromise, forecastMonitor, liveMonitor, connectionCleanup, themeObserver, session, shown = false, destroyed = false, lifetime = 0, clockTimer;
     let forecastStatus = 'loading', liveStatus = 'stopped';
@@ -145,6 +156,54 @@ export default function (view) {
             const task = state.model.tasks.find(t => t.taskId === element.dataset.observedTask);
             if (task) updateStateElement(element, task);
         }
+        renderCommands();
+    }
+    function commandControl(task) {
+        const host = node('div', 'tt-command'); host.dataset.commandTask = task.taskId;
+        const control = button('Run now', 'task-command', task.taskId, 'tt-command-button');
+        const error = node('p', 'tt-command-error tt-small'); error.setAttribute('role', 'status');
+        host.append(control, error); fillCommand(host, task);
+        return host;
+    }
+    // Updates in place so a focused button keeps focus; aria-disabled keeps it focusable while unavailable.
+    function fillCommand(host, task) {
+        const entry = state.commands.get(task.taskId);
+        const command = modules.model.taskCommand(task.state, entry?.pending ?? null);
+        const control = host.querySelector('button'), error = host.querySelector('.tt-command-error');
+        if (control.textContent !== command.label) control.textContent = command.label;
+        control.dataset.command = command.action ?? '';
+        control.setAttribute('aria-disabled', String(!command.action));
+        control.title = command.action === 'start' ? `Ask Jellyfin to run ${task.name} now` : command.action === 'stop' ? `Ask Jellyfin to stop ${task.name}` : '';
+        const text = entry?.error ?? '';
+        if (error.textContent !== text) error.textContent = text;
+        error.hidden = !text;
+    }
+    function renderCommands() {
+        if (!state.model) return;
+        const now = Date.now();
+        for (const [taskId, entry] of state.commands) {
+            if (!entry.pending) continue;
+            const task = state.model.tasks.find(t => t.taskId === taskId);
+            if (!task || settleTaskCommand(entry, task.state, now)) state.commands.delete(taskId);
+        }
+        for (const host of root.querySelectorAll('[data-command-task]')) {
+            const task = state.model.tasks.find(t => t.taskId === host.dataset.commandTask);
+            if (task) fillCommand(host, task);
+        }
+    }
+    async function runCommand(taskId, command) {
+        const task = state.model?.tasks.find(t => t.taskId === taskId);
+        if (!task || state.commands.get(taskId)?.pending) return;
+        const entry = { pending: command, error: null, sending: true, from: task.state, until: 0 };
+        state.commands.set(taskId, entry); renderCommands();
+        try {
+            await sendTaskCommand(api, command, taskId);
+            entry.sending = false; entry.until = Date.now() + 10000;
+            void forecastMonitor?.refresh();
+        } catch (error) {
+            state.commands.set(taskId, { pending: null, error: modules.model.taskCommandError(error, command) });
+        }
+        renderCommands();
     }
     function tick() {
         if (!state.model) return;
@@ -154,6 +213,7 @@ export default function (view) {
         setText('[data-next-time]', first ? date(first.start) : 'No dated starts');
         setText('[data-next-wait]', first ? `in ${duration(Math.max(0, first.start - now))}` : 'in this forecast range');
         setText('[data-next-names]', first ? [...new Set(upcoming.filter(o => o.start === first.start).map(o => o.task.name))].join(' · ') : 'Undated triggers remain listed below.');
+        renderCommands();
     }
     function plural(count, one, many = `${one}s`) { return `${count} ${count === 1 ? one : many}`; }
     function clock(instant) { return date(instant, { month: undefined, day: undefined }); }
@@ -510,7 +570,7 @@ export default function (view) {
         if (o) badges.append(tag('Projected', 'tt-blue'));
         const status = tag(''); status.dataset.observedTask = task.taskId; updateStateElement(status, task); badges.append(status);
         if (o?.partners.length) badges.append(tag(plural(o.partners.length, 'overlap'), 'tt-warn'));
-        host.append(badges);
+        host.append(badges, commandControl(task));
         if (o) {
             const when = node('div', 'tt-when'), start = node('div'), end = node('div');
             start.append(node('span', 'tt-label', 'Projected start'), node('strong', '', date(o.start)));
@@ -713,6 +773,7 @@ export default function (view) {
         if (action === 'select-start') { select(id, Number(control.dataset.start), control); return; }
         if (action === 'select') { select(id, null, control); return; }
         if (action === 'highlight') { startHighlight(id); return; }
+        if (action === 'task-command') { if (control.dataset.command) void runCommand(id, control.dataset.command); return; }
         if (action === 'view') state.view = id;
         else if (action === 'group') state.groupBy = id;
         else if (action === 'collapse') { if (state.collapsed.has(id)) state.collapsed.delete(id); else state.collapsed.add(id); }
