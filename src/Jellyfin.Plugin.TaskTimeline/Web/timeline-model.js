@@ -60,18 +60,19 @@ export function explainSource(source) {
     return { label: labels[source.projectionStatus] || 'Unavailable', reason: reasons[source.reasonCode] || (source.projectionStatus === 'projected' ? 'Calculated from the configured calendar rule; execution is not guaranteed.' : 'This source cannot currently be placed on the calendar.') };
 }
 
-export function taskStateLabel(state) {
-    return state === 'Idle' ? 'Not running' : state || 'Unknown';
+// One button shows Jellyfin's task state and runs or stops the task.
+// Phases: idle (Run now), starting, running (a progress bar; null progress is unreported), stopping, finishing (a run just ended).
+export function runButton(state, { pending = null, progress = null, finishing = false } = {}) {
+    if (pending === 'start') return { phase: 'starting', action: null, progress: null };
+    if (pending === 'stop' || state === 'Cancelling') return { phase: 'stopping', action: null, progress: null };
+    if (state === 'Running') return { phase: 'running', action: 'stop', progress: Number.isFinite(progress) ? Math.round(progress) : null };
+    if (finishing) return { phase: 'finishing', action: null, progress: null };
+    return { phase: 'idle', action: state === 'Idle' ? 'start' : null, progress: null };
 }
 
-// The Run now / Stop control follows Jellyfin's reported state; a request in flight disables it.
-export function taskCommand(state, pending = null) {
-    if (pending === 'start') return { action: null, label: 'Starting…' };
-    if (pending === 'stop') return { action: null, label: 'Stopping…' };
-    if (state === 'Running') return { action: 'stop', label: 'Stop' };
-    if (state === 'Cancelling') return { action: null, label: 'Stopping…' };
-    if (state === 'Idle') return { action: 'start', label: 'Run now' };
-    return { action: null, label: 'Run now' };
+export function runButtonLabel(button, name) {
+    if (button.phase === 'running') return `${name} is running, ${button.progress === null ? 'progress not reported' : `${button.progress}%`}. Stop task`;
+    return { idle: `Run ${name} now`, starting: `Starting ${name}`, stopping: `Stopping ${name}`, finishing: `${name} finished` }[button.phase];
 }
 
 export function taskCommandError(error, action) {

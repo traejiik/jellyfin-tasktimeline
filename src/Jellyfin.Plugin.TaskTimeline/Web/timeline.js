@@ -37,9 +37,16 @@ export function sendTaskCommand(api, command, taskId) {
     return api.ajax({ url: api.getUrl(`ScheduledTasks/Running/${encodeURIComponent(taskId)}`), type: command === 'stop' ? 'DELETE' : 'POST' });
 }
 
-// A sent command stays pending until Jellyfin reports a different state, or briefly for runs too short to observe.
-export function settleTaskCommand(entry, state, now) {
-    return !entry.sending && (state !== entry.from || now >= entry.until);
+export function lastRunKey(task) { return task.lastExecution ? String(task.lastExecution.startedAt) : null; }
+
+// A sent command stays pending until Jellyfin reports a different state or a newer last run, or for a short wait.
+// A newer last run with no state change is a start too short to observe: the button shows it finishing.
+export function settleTaskCommand(entry, task, now) {
+    if (entry.sending) return null;
+    if (task.state !== entry.from) return { finished: false };
+    // A run's result can arrive before its state changes, so a newer last run counts only once the task has stopped.
+    if (lastRunKey(task) !== entry.fromRun && task.state !== 'Running' && task.state !== 'Cancelling') return { finished: entry.pending === 'start' };
+    return now >= entry.until ? { finished: false } : null;
 }
 
 async function loadModule(api, name) {
@@ -54,7 +61,7 @@ export default function (view) {
     const q = selector => root.querySelector(selector);
     const state = { forecast: null, model: null, days: [], selection: { taskId: null, start: null }, resolved: { taskId: null, occurrenceId: null }, groupBy: 'category',
         view: matchMedia('(max-width: 720px)').matches ? 'agenda' : 'week', dayKey: null, agendaCategory: null, agendaOverlapsOnly: false, highlight: null, unknownExpanded: false,
-        collapsed: new Set(), observedTasks: new Map(), offReason: 'timingUnknown', offCollapsed: false, offScroll: new Map(), commands: new Map() };
+        collapsed: new Set(), observedTasks: new Map(), offReason: 'timingUnknown', offCollapsed: false, offScroll: new Map(), commands: new Map(), seen: new Map(), finishing: new Map() };
     let highlightTimer, highlightCount = 0;
     let modules, modulePromise, forecastMonitor, liveMonitor, connectionCleanup, themeObserver, session, shown = false, destroyed = false, lifetime = 0, clockTimer;
     let forecastStatus = 'loading', liveStatus = 'stopped';
@@ -101,13 +108,6 @@ export default function (view) {
         setText('[data-refresh-label]', !state.forecast && forecastStatus === 'stale' ? 'Retry' : 'Refresh timeline');
         q('[data-refresh]').disabled = forecastStatus === 'loading' || ['forbidden', 'unauthorized'].includes(forecastStatus);
     }
-    function executionLabel(value) { return modules.model.taskStateLabel(value); }
-    function updateStateElement(element, task) {
-        const label = executionLabel(task.state);
-        if (element.textContent !== label) element.textContent = label;
-        element.title = task.state === 'Idle' ? 'Jellyfin reports Idle: this task is not currently running. This does not mean its schedule is disabled.' : `Current execution state: ${label}`;
-        element.setAttribute('aria-label', `Current execution state: ${label}`);
-    }
     function rebuild() {
         const model = modules.model.buildTimelineModel(state.forecast, { selectedTaskId: state.selection.taskId, groupBy: state.groupBy, observedTasks: state.observedTasks });
         state.model = model;
@@ -151,29 +151,46 @@ export default function (view) {
     }
     function renderObserved() {
         if (!state.forecast) return;
-        rebuild(); renderRunning();
-        for (const element of root.querySelectorAll('[data-observed-task]')) {
-            const task = state.model.tasks.find(t => t.taskId === element.dataset.observedTask);
-            if (task) updateStateElement(element, task);
-        }
-        renderCommands();
+        rebuild(); renderRunning(); renderCommands();
     }
+    function icon(kind) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const shape = document.createElementNS('http://www.w3.org/2000/svg', kind === 'stop' ? 'rect' : 'path');
+        if (kind === 'stop') for (const [k, v] of [['x', 6.5], ['y', 6.5], ['width', 11], ['height', 11], ['rx', 2]]) shape.setAttribute(k, v);
+        else shape.setAttribute('d', 'M7 5.5v13l11-6.5z');
+        svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.append(shape);
+        return svg;
+    }
+    // One button is the task's state: Run now, a spinner while Jellyfin responds, then a progress bar that can stop the run.
     function commandControl(task) {
         const host = node('div', 'tt-command'); host.dataset.commandTask = task.taskId;
-        const control = button('Run now', 'task-command', task.taskId, 'tt-command-button');
+        const control = node('button', 'tt-run'); control.type = 'button'; control.dataset.action = 'task-command'; control.dataset.id = task.taskId;
+        control.dataset.focusKey = `task-command:${task.taskId}`;
+        const label = node('span', 'tt-run-label'), stop = node('span', 'tt-run-stop'), spin = node('span', 'tt-run-spin');
+        label.append(icon('play'), node('span', '', 'Run now')); stop.append(icon('stop'), node('span', '', 'Stop')); spin.append(node('span'));
+        for (const part of [node('span', 'tt-run-fill'), label, spin, stop, node('span', 'tt-run-pct')]) { part.setAttribute('aria-hidden', 'true'); control.append(part); }
+        const live = node('span', 'tt-run-live'); live.setAttribute('aria-live', 'polite');
         const error = node('p', 'tt-command-error tt-small'); error.setAttribute('role', 'status');
-        host.append(control, error); fillCommand(host, task);
+        host.append(control, live, error); fillCommand(host, task);
         return host;
     }
     // Updates in place so a focused button keeps focus; aria-disabled keeps it focusable while unavailable.
     function fillCommand(host, task) {
         const entry = state.commands.get(task.taskId);
-        const command = modules.model.taskCommand(task.state, entry?.pending ?? null);
-        const control = host.querySelector('button'), error = host.querySelector('.tt-command-error');
-        if (control.textContent !== command.label) control.textContent = command.label;
-        control.dataset.command = command.action ?? '';
-        control.setAttribute('aria-disabled', String(!command.action));
-        control.title = command.action === 'start' ? `Ask Jellyfin to run ${task.name} now` : command.action === 'stop' ? `Ask Jellyfin to stop ${task.name}` : '';
+        const view = modules.model.runButton(task.state, { pending: entry?.pending ?? null, progress: task.progressPercentage, finishing: state.finishing.has(task.taskId) });
+        const control = host.querySelector('button'), error = host.querySelector('.tt-command-error'), live = host.querySelector('.tt-run-live');
+        control.dataset.phase = view.phase;
+        control.dataset.command = view.action ?? '';
+        control.toggleAttribute('data-unreported', view.phase === 'running' && view.progress === null);
+        control.setAttribute('aria-disabled', String(!view.action));
+        control.setAttribute('aria-label', modules.model.runButtonLabel(view, task.name));
+        control.title = view.action === 'start' ? `Ask Jellyfin to run ${task.name} now` : view.action === 'stop' ? `Ask Jellyfin to stop ${task.name}` : '';
+        const fill = view.phase === 'running' ? (view.progress ?? 100) : view.phase === 'finishing' ? 100 : 0;
+        control.querySelector('.tt-run-fill').style.width = `${fill}%`;
+        const pct = view.phase === 'running' ? (view.progress === null ? '—' : `${view.progress}%`) : '';
+        if (pct) control.querySelector('.tt-run-pct').textContent = pct;
+        const status = { idle: '', starting: 'Starting', running: 'Running', stopping: 'Stopping', finishing: 'Finished' }[view.phase];
+        if (live.textContent !== status) live.textContent = status;
         const text = entry?.error ?? '';
         if (error.textContent !== text) error.textContent = text;
         error.hidden = !text;
@@ -181,20 +198,34 @@ export default function (view) {
     function renderCommands() {
         if (!state.model) return;
         const now = Date.now();
+        for (const [taskId, until] of state.finishing) if (now >= until) state.finishing.delete(taskId);
+        for (const task of state.model.tasks) {
+            const before = state.seen.get(task.taskId);
+            if ((before === 'Running' || before === 'Cancelling') && task.state === 'Idle') finish(task.taskId, now);
+            state.seen.set(task.taskId, task.state);
+        }
         for (const [taskId, entry] of state.commands) {
             if (!entry.pending) continue;
             const task = state.model.tasks.find(t => t.taskId === taskId);
-            if (!task || settleTaskCommand(entry, task.state, now)) state.commands.delete(taskId);
+            const settled = task ? settleTaskCommand(entry, task, now) : { finished: false };
+            if (!settled) continue;
+            state.commands.delete(taskId);
+            if (settled.finished) finish(taskId, now);
         }
         for (const host of root.querySelectorAll('[data-command-task]')) {
             const task = state.model.tasks.find(t => t.taskId === host.dataset.commandTask);
             if (task) fillCommand(host, task);
         }
     }
+    function finish(taskId, now) {
+        state.finishing.set(taskId, now + 900);
+        const ticket = lifetime;
+        setTimeout(() => { if (ticket === lifetime) renderCommands(); }, 950);
+    }
     async function runCommand(taskId, command) {
         const task = state.model?.tasks.find(t => t.taskId === taskId);
         if (!task || state.commands.get(taskId)?.pending) return;
-        const entry = { pending: command, error: null, sending: true, from: task.state, until: 0 };
+        const entry = { pending: command, error: null, sending: true, from: task.state, fromRun: lastRunKey(task), until: 0 };
         state.commands.set(taskId, entry); renderCommands();
         try {
             await sendTaskCommand(api, command, taskId);
@@ -568,7 +599,6 @@ export default function (view) {
         const o = selectedOccurrence();
         const badges = node('div', 'tt-tags'); badges.append(tag(task.category));
         if (o) badges.append(tag('Projected', 'tt-blue'));
-        const status = tag(''); status.dataset.observedTask = task.taskId; updateStateElement(status, task); badges.append(status);
         if (o?.partners.length) badges.append(tag(plural(o.partners.length, 'overlap'), 'tt-warn'));
         host.append(badges, commandControl(task));
         if (o) {
@@ -701,7 +731,7 @@ export default function (view) {
     async function start() {
         stop();
         if (!shown || document.hidden || destroyed) return;
-        state.observedTasks.clear();
+        state.observedTasks.clear(); state.seen.clear(); state.finishing.clear();
         const ticket = lifetime; session = new AbortController();
         syncTheme();
         themeObserver = new MutationObserver(syncTheme);
