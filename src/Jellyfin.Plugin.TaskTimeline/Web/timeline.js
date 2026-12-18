@@ -600,12 +600,12 @@ export default function (view) {
         const badges = node('div', 'tt-tags'); badges.append(tag(task.category));
         if (o) badges.append(tag('Projected', 'tt-blue'));
         if (o?.partners.length) badges.append(tag(plural(o.partners.length, 'overlap'), 'tt-warn'));
-        host.append(badges, commandControl(task));
+        host.append(badges);
         if (o) {
             const when = node('div', 'tt-when'), start = node('div'), end = node('div');
             start.append(node('span', 'tt-label', 'Projected start'), node('strong', '', date(o.start)));
             end.append(node('span', 'tt-label', 'Estimated end'), node('strong', '', endText(o)), node('span', 'tt-caption', 'Based on last run'));
-            when.append(start, end); host.append(when);
+            when.append(start, end); host.append(when, commandControl(task));
             const overlaps = detailSection('Overlapping tasks');
             if (!o.overlaps.length) overlaps.append(node('p', 'tt-muted tt-small', 'No other task is projected to run at the same time.'));
             for (const pair of o.overlaps) {
@@ -628,7 +628,7 @@ export default function (view) {
                 later.append(line);
             }
             host.append(later);
-        } else host.append(node('p', 'tt-muted', task.occurrences.length ? 'Select a start in the calendar to see its timing.' : 'No dated start in this range.'));
+        } else host.append(node('p', 'tt-muted', task.occurrences.length ? 'Select a start in the calendar to see its timing.' : 'No dated start in this range.'), commandControl(task));
         const sources = detailSection('Triggers');
         if (!task.sources.length) sources.append(node('p', 'tt-muted', 'No configured triggers.'));
         for (const source of task.sources) {
