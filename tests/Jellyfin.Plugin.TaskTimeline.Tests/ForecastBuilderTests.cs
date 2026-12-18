@@ -16,13 +16,15 @@ public class ForecastBuilderTests
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-28T10:00:00Z");
 
     [Theory]
-    [InlineData(864000000000L, "Every day")]
+    [InlineData(864000000000L, "Every 24 hours")]
     [InlineData(432000000000L, "Every 12 hours")]
-    [InlineData(216000000000L, "Every 6 hours")]
-    [InlineData(6048000000000L, "Every 7 days")]
-    [InlineData(936000000000L, "Every 1 day, 2 hours")]
-    [InlineData(600000000L, "Every minute")]
-    [InlineData(5000L, "Every 0.5 milliseconds")]
+    [InlineData(6048000000000L, "Every 168 hours")]
+    [InlineData(54000000000L, "Every 1.5 hours")]
+    [InlineData(36000000000L, "Every hour")]
+    [InlineData(9000000000L, "Every 15 minutes")]
+    [InlineData(18000000000L, "Every 30 minutes")]
+    [InlineData(27000000000L, "Every 45 minutes")]
+    [InlineData(600000000L, "Every 0.016666666666666666 hours")]
     public void DescribesIntervalRulesInReadableWords(long ticks, string expected)
     {
         var response = new ForecastBuilder().Build([Task("a", new TriggerInput("IntervalTrigger", IntervalTicks: ticks))], Now, TimeZoneInfo.Utc, default);
@@ -149,6 +151,17 @@ public class ForecastBuilderTests
         var task = Task("a") with { LastExecution = last };
         Assert.Single(new ForecastBuilder().Build([task], Now, TimeZoneInfo.Utc, default).Tasks.Single().RecentRuns);
         Assert.Empty(new ForecastBuilder().Build([Task("b")], Now, TimeZoneInfo.Utc, default).Tasks.Single().RecentRuns);
+    }
+
+    [Theory]
+    [InlineData("DailyTrigger", 36000000000L, null, "Daily at 01:00")]
+    [InlineData("WeeklyTrigger", 0L, DayOfWeek.Sunday, "Sundays at 00:00")]
+    [InlineData("DailyTrigger", 36050000000L, null, "Daily at 01:00:05")]
+    public void CalendarTriggersUseJellyfinsWording(string type, long time, DayOfWeek? day, string expected)
+    {
+        var response = new ForecastBuilder().Build([Task("a", new TriggerInput(type, time, day, MaxRuntimeTicks: 2 * TimeSpan.TicksPerHour))], Now, TimeZoneInfo.Utc, default);
+        Assert.Equal(expected, response.Triggers.Single().Summary);
+        Assert.Equal(7200000, response.Triggers.Single().TimeLimitMs);
     }
 
     [Fact]

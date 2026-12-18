@@ -54,6 +54,13 @@ export function describeRun(run) {
     return { outcome, took };
 }
 
+// Jellyfin shows a trigger's time limit in hours on a second line.
+export function timeLimitText(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const hours = ms / 3600000;
+    return hours === 1 ? 'Time limit: 1 hour' : `Time limit: ${Number(hours.toFixed(4))} hours`;
+}
+
 // Only sources the calendar cannot place need a caution; projected and event-based triggers speak for themselves.
 export function needsCaution(source) { return !['projected', 'eventBased'].includes(source.projectionStatus); }
 

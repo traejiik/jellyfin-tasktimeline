@@ -646,17 +646,12 @@ export default function (view) {
         for (const source of task.sources) {
             const copy = modules.model.explainSource(source), entry = node('div', 'tt-detail-entry');
             entry.append(node('strong', '', source.summary));
+            const limit = modules.model.timeLimitText(source.timeLimitMs);
+            if (limit) entry.append(node('span', 'tt-muted tt-small', limit));
             if (modules.model.needsCaution(source)) {
                 const caution = node('p', 'tt-caution tt-small'), words = node('span');
                 words.append(node('strong', '', `${copy.label}.`), document.createTextNode(` ${copy.reason}`));
                 caution.append(cautionIcon(), words); entry.append(caution);
-            }
-            if (source.reasonCode && modules.model.needsCaution(source)) {
-                const technical = node('details', 'tt-technical'), content = node('div', 'tt-technical-content');
-                for (const [label, value] of [['Projection status', source.projectionStatus], ['Reason code', source.reasonCode]]) {
-                    const field = node('div', ''); field.append(node('span', '', label), node('code', '', value)); content.append(field);
-                }
-                technical.append(node('summary', '', 'Technical details'), content); entry.append(technical);
             }
             sources.append(entry);
         }

@@ -30,7 +30,7 @@ public sealed class TaskSnapshotReader(ITaskManager taskManager, IRunHistory his
         var result = task.LastExecutionResult;
         return new(task.Id, task.Name, task.Category, task.State.ToString(), task.CurrentProgressPercentage,
             result is null ? null : new(result.StartTimeUtc, result.EndTimeUtc, result.Status.ToString()),
-            task.Triggers.Select(t => new TriggerInput(t.Type.ToString(), t.TimeOfDayTicks, t.DayOfWeek, t.IntervalTicks)).ToArray(),
+            task.Triggers.Select(t => new TriggerInput(t.Type.ToString(), t.TimeOfDayTicks, t.DayOfWeek, t.IntervalTicks, t.MaxRuntimeTicks)).ToArray(),
             (recentRuns ?? []).Select(run => new ExecutionInput(run.StartedAt, run.EndedAt, run.Outcome)).ToArray());
     }
 }

@@ -27,7 +27,7 @@ public sealed class ForecastBuilder
                 // Response-local indices avoid assumptions about native trigger IDs.
                 var sourceId = $"s{triggers.Count}";
                 var projection = CalendarProjector.Project(trigger, now, end, zone, cancellationToken);
-                triggers.Add(new(sourceId, task.TaskId, trigger.Type, Summary(trigger), projection.Status, projection.ReasonCode));
+                triggers.Add(new(sourceId, task.TaskId, trigger.Type, Summary(trigger), projection.Status, projection.ReasonCode, TimeLimitMs(trigger.MaxRuntimeTicks)));
                 foreach (var start in projection.Starts)
                 {
                     var duration = execution?.DurationMs;
@@ -55,6 +55,8 @@ public sealed class ForecastBuilder
         return runs.OrderByDescending(run => run.StartedAt ?? DateTime.MinValue).Take(RecentRunLimit).ToArray();
     }
 
+    private static long? TimeLimitMs(long? ticks) => ticks is > 0 ? ticks.Value / TimeSpan.TicksPerMillisecond : null;
+
     private static ForecastExecution? LastExecution(ExecutionInput? input)
     {
         if (input is null)
@@ -69,38 +71,35 @@ public sealed class ForecastBuilder
         return new(started, ended, input.Outcome, duration);
     }
 
+    // Worded as Jellyfin's own Scheduled Tasks page words each trigger, so the two read the same.
     private static string Summary(TriggerInput trigger)
     {
         var time = trigger.TimeOfDayTicks is >= 0 and < TimeSpan.TicksPerDay
-            ? TimeSpan.FromTicks(trigger.TimeOfDayTicks.Value).ToString("c", CultureInfo.InvariantCulture) : "invalid time";
+            ? TimeOfDay(TimeSpan.FromTicks(trigger.TimeOfDayTicks.Value)) : "invalid time";
         return trigger.Type switch
         {
-            "DailyTrigger" => $"Daily at {time} (server time)",
-            "WeeklyTrigger" => $"Weekly on {trigger.DayOfWeek} at {time} (server time)",
+            "DailyTrigger" => $"Daily at {time}",
+            "WeeklyTrigger" => $"{trigger.DayOfWeek}s at {time}",
             "IntervalTrigger" => trigger.IntervalTicks is > 0 ? IntervalSummary(trigger.IntervalTicks.Value) : "Invalid interval",
             "StartupTrigger" => "On application startup",
             _ => $"Unsupported trigger ({trigger.Type})"
         };
     }
 
+    private static string TimeOfDay(TimeSpan time) =>
+        time.ToString(time.Seconds == 0 && time.Milliseconds == 0 ? @"hh\:mm" : @"hh\:mm\:ss", CultureInfo.InvariantCulture);
+
+    // Jellyfin counts intervals in hours, naming only the quarter-hour steps its dialog offers in minutes.
     private static string IntervalSummary(long ticks)
     {
-        var interval = TimeSpan.FromTicks(ticks);
-        var parts = new List<string>();
-        foreach (var (count, unit) in new[] { (interval.Days, "day"), (interval.Hours, "hour"), (interval.Minutes, "minute"), (interval.Seconds, "second") })
+        var hours = (double)ticks / TimeSpan.TicksPerHour;
+        return hours switch
         {
-            if (count > 0)
-            {
-                parts.Add($"{count.ToString(CultureInfo.InvariantCulture)} {unit}{(count == 1 ? string.Empty : "s")}");
-            }
-        }
-
-        var milliseconds = (ticks % TimeSpan.TicksPerSecond) / (decimal)TimeSpan.TicksPerMillisecond;
-        if (milliseconds > 0)
-        {
-            parts.Add($"{milliseconds.ToString("0.####", CultureInfo.InvariantCulture)} millisecond{(milliseconds == 1 ? string.Empty : "s")}");
-        }
-
-        return "Every " + (parts.Count == 1 && parts[0].StartsWith("1 ", StringComparison.Ordinal) ? parts[0][2..] : string.Join(", ", parts));
+            0.25 => "Every 15 minutes",
+            0.5 => "Every 30 minutes",
+            0.75 => "Every 45 minutes",
+            1 => "Every hour",
+            _ => $"Every {hours.ToString(CultureInfo.InvariantCulture)} hours"
+        };
     }
 }

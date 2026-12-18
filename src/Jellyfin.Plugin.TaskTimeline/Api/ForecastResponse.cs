@@ -11,7 +11,7 @@ public sealed record ForecastTask(
 
 public sealed record ForecastExecution(DateTime? StartedAt, DateTime? EndedAt, string Outcome, long? DurationMs);
 
-public sealed record ForecastTrigger(string SourceId, string TaskId, string Type, string Summary, string ProjectionStatus, string? ReasonCode);
+public sealed record ForecastTrigger(string SourceId, string TaskId, string Type, string Summary, string ProjectionStatus, string? ReasonCode, long? TimeLimitMs = null);
 
 public sealed record ForecastOccurrence(
     string OccurrenceId, string TaskId, string SourceId, DateTime ProjectedStart,

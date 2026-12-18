@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError, describeRun, needsCaution } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError, describeRun, needsCaution, timeLimitText } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -298,4 +298,11 @@ test('tasks fall back to the last result when the response has no recent runs', 
     assert.deepEqual(model.tasks.find(t => t.taskId === 'b').recentRuns, []);
     forecast.tasks[0].recentRuns = [{ outcome: 'Failed' }, { outcome: 'Completed' }];
     assert.equal(buildTimelineModel(forecast, { now: 0 }).tasks.find(t => t.taskId === 'a').recentRuns.length, 2);
+});
+
+test('time limits read in hours, as Jellyfin shows them', () => {
+    assert.equal(timeLimitText(3600000), 'Time limit: 1 hour');
+    assert.equal(timeLimitText(9000000), 'Time limit: 2.5 hours');
+    assert.equal(timeLimitText(null), '');
+    assert.equal(timeLimitText(0), '');
 });

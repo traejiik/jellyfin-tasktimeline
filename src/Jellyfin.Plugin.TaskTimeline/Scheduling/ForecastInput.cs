@@ -6,4 +6,4 @@ public sealed record TaskInput(
 
 public sealed record ExecutionInput(DateTime StartedAt, DateTime EndedAt, string Outcome);
 
-public sealed record TriggerInput(string Type, long? TimeOfDayTicks = null, DayOfWeek? DayOfWeek = null, long? IntervalTicks = null);
+public sealed record TriggerInput(string Type, long? TimeOfDayTicks = null, DayOfWeek? DayOfWeek = null, long? IntervalTicks = null, long? MaxRuntimeTicks = null);
