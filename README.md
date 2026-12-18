@@ -34,7 +34,7 @@ Download the ZIP from [Releases](https://github.com/traejiik/jellyfin-tasktimeli
 - **Forecasts** for daily and weekly triggers, with event-based triggers and unknown timing listed apart.
 - **Overlaps** between tasks, estimated from each task's last run.
 - **Live progress** of running tasks, as Jellyfin reports it.
-- **Details** for each start: its overlaps, later starts this week, triggers and last result.
+- **Details** for each start: its overlaps, later starts this week, triggers and recent runs.
 - **Run now** from a task's details, or stop it while it runs.
 - **Follows your theme**, on desktop and phone.
 

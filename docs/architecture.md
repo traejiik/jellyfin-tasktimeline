@@ -8,7 +8,7 @@ One C# plugin assembly with embedded web assets, no additional runtime service, 
 | `Configuration/` | Plugin configuration |
 | `Api/` | Administrator-only forecast endpoint and response contract |
 | `Scheduling/` | Occurrence projection and uncertainty |
-| `Jellyfin/` | Integration with server task definitions and runtime state |
+| `Jellyfin/` | Integration with server task definitions, runtime state and recorded runs |
 | `Web/` | Embedded page/styles, view controller, pure presentation model and shared native task monitor |
 | `tests/Jellyfin.Plugin.TaskTimeline.Tests/` | Calendar, duration, overlap, adapter and HTTP authorization tests |
 | `tests/packaging/` | Release packaging tests |
@@ -20,7 +20,7 @@ Source versions remain at zero. Release builds receive version properties throug
 
 `TaskSnapshotReader` reads the public Jellyfin task API once per request into copied input records. `ForecastBuilder` assembles the response, `CalendarProjector` calculates supported calendar rules, and `OverlapDetector` finds pairs between different tasks. Calculations take explicit time, timezone and cancellation inputs. The HTTP endpoint uses the server timezone and Jellyfin's `RequiresElevation` policy.
 
-There is no history store, trigger editing, private timer access, or forecast cache. Native live task updates remain separate from the forecast response. The normal page and diagnostic share `task-updates.js`. The task details panel can start or stop a task through Jellyfin's administrator-only `POST`/`DELETE /ScheduledTasks/Running/{id}`; the plugin adds no write endpoint. The diagnostic can still start only its controlled test tasks.
+`RunHistoryRecorder` listens for Jellyfin's task-completed event and `RunHistoryStore` keeps each task's last five runs (start, end and outcome, no error text) in `Jellyfin.Plugin.TaskTimeline.RunHistory.json` in Jellyfin's plugin configuration folder, because Jellyfin keeps only the last result. History starts when the plugin is installed; the forecast merges it with Jellyfin's last result. There is no trigger editing, private timer access, or forecast cache. Native live task updates remain separate from the forecast response. The normal page and diagnostic share `task-updates.js`. The task details panel can start or stop a task through Jellyfin's administrator-only `POST`/`DELETE /ScheduledTasks/Running/{id}`; the plugin adds no write endpoint. The diagnostic can still start only its controlled test tasks.
 
 `timeline.html` contains scoped styles and semantic regions. `timeline.js` owns native page lifecycle, authenticated resource loading, rendering and interaction; `timeline-model.js` handles date-axis construction, day and week layout, selection and overlap highlighting, and joins existing API objects. Pure modules have no relative imports: controllers fetch fixed named embedded resources through authenticated native AJAX, import temporary Blob URLs and revoke them. There is no external font or canvas runtime dependency.
 

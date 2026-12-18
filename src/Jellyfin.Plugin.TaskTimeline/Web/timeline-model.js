@@ -47,6 +47,23 @@ export function formatDuration(ms) {
     return `${Math.floor(seconds / 3600)} h${Math.floor(seconds % 3600 / 60) ? ` ${Math.floor(seconds % 3600 / 60)} min` : ''}`;
 }
 
+// Recent runs read as a sentence: "Completed in 2 min 34 s", "Failed after 48 s".
+export function describeRun(run) {
+    const outcome = ['Completed', 'Failed', 'Cancelled', 'Aborted'].includes(run.outcome) ? run.outcome : 'Unknown';
+    const took = run.durationMs === null || run.durationMs === undefined ? '' : `${outcome === 'Completed' ? 'in' : 'after'} ${formatDuration(run.durationMs)}`;
+    return { outcome, took };
+}
+
+// Jellyfin shows a trigger's time limit in hours on a second line.
+export function timeLimitText(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const hours = ms / 3600000;
+    return hours === 1 ? 'Time limit: 1 hour' : `Time limit: ${Number(hours.toFixed(4))} hours`;
+}
+
+// Only sources the calendar cannot place need a caution; projected and event-based triggers speak for themselves.
+export function needsCaution(source) { return !['projected', 'eventBased'].includes(source.projectionStatus); }
+
 export function explainSource(source) {
     const labels = { projected: 'Projected', timingUnknown: 'Timing unknown', eventBased: 'Event-based', unsupported: 'Unsupported rule' };
     const reasons = {
@@ -122,7 +139,9 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
         const state = observed?.State ?? task.state;
         const rawProgress = observed ? observed.CurrentProgressPercentage : task.progressPercentage;
         const progressPercentage = state === 'Running' && Number.isFinite(rawProgress) && rawProgress >= 0 && rawProgress <= 100 ? rawProgress : null;
-        return { ...task, state, progressPercentage, sources: forecast.triggers.filter(s => s.taskId === task.taskId) };
+        // Older responses carry only the last result.
+        const recentRuns = Array.isArray(task.recentRuns) ? task.recentRuns : task.lastExecution ? [task.lastExecution] : [];
+        return { ...task, state, progressPercentage, recentRuns, sources: forecast.triggers.filter(s => s.taskId === task.taskId) };
     });
     const taskMap = new Map(tasks.map(t => [t.taskId, t]));
     const occurrences = forecast.occurrences.map(o => ({ ...o, start: Date.parse(o.projectedStart), end: o.estimatedEnd ? Date.parse(o.estimatedEnd) : null,
