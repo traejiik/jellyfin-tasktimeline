@@ -292,6 +292,32 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 @keyframes tt-lit-1{0%{background-color:transparent;animation-timing-function:ease-out}6%,60%{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent);animation-timing-function:ease-in-out}100%{background-color:transparent}}
 @media(prefers-reduced-motion:reduce){.tt-flash,.tt-lit{animation:none}.tt-lit{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent)}}
 .tt-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.tt-command{display:flex;flex-direction:column;gap:6px}
+.tt-run{position:relative;width:100%;height:40px;padding:0;overflow:hidden;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-sm);background:var(--tt-raised);font-weight:500}
+.tt-run[aria-disabled=true]{cursor:default}
+.tt-run:hover:not([aria-disabled=true]):not([data-phase=running]){background:color-mix(in srgb,currentColor 14%,transparent)}
+.tt-run[data-phase=running]{background:color-mix(in srgb,currentColor 4%,transparent)}
+.tt-run>span{position:absolute;display:flex;align-items:center;gap:8px}
+.tt-run svg{width:14px;height:14px;fill:currentColor}
+.tt-run-fill{inset:0 auto 0 0;width:0;opacity:0;background:color-mix(in srgb,var(--tt-accent) 55%,transparent)}
+.tt-run[data-phase=running] .tt-run-fill{opacity:1}
+.tt-run[data-unreported] .tt-run-fill{background:color-mix(in srgb,var(--tt-accent) 22%,transparent)}
+.tt-run-label{inset:0;justify-content:center}
+.tt-run:not([data-phase=idle]) .tt-run-label{opacity:0}
+.tt-run-spin{left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;opacity:0}
+.tt-run-spin>span{width:18px;height:18px;box-sizing:border-box;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;border-radius:50%;animation:tt-spin .8s linear infinite}
+.tt-run:is([data-phase=starting],[data-phase=stopping],[data-phase=finishing]) .tt-run-spin{opacity:1}
+.tt-run[data-phase=running] .tt-run-spin{transform:translateX(-150px)}
+.tt-run-stop{left:14px;top:0;bottom:0;font-size:.8rem;opacity:0}
+.tt-run-stop svg{width:12px;height:12px}
+.tt-run[data-phase=running]:is(:hover,:focus-visible) .tt-run-stop{opacity:1}
+.tt-run-pct{right:14px;top:0;bottom:0;font:500 .75rem ui-monospace,monospace;opacity:0}
+.tt-run[data-phase=running] .tt-run-pct{opacity:1}
+.tt-run-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes tt-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.tt-run-fill{transition:width .12s linear,opacity .35s ease}.tt-run-label,.tt-run-stop,.tt-run-pct{transition:opacity .25s ease}.tt-run-spin{transition:transform .45s cubic-bezier(.4,0,.2,1),opacity .45s ease}}
+@media(prefers-reduced-motion:reduce){.tt-run-spin>span{animation-duration:2.4s}}
+.tt-command-error{margin:0;color:color-mix(in srgb,var(--tt-warn) 70%,currentColor)}
 .tt-detail-head .tt-icon-button{margin:-10px -10px 0 0}
 .tt-when{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);overflow:hidden}
 .tt-when>div{display:flex;flex-direction:column;gap:2px;padding:12px 14px}

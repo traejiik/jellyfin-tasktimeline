@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createForecastMonitor } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline.js';
+import { createForecastMonitor, sendTaskCommand, settleTaskCommand, lastRunKey } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline.js';
 
 test('forecast rejects old responses and preserves successful data on refresh failure', async () => {
     let resolve;
@@ -43,4 +43,30 @@ test('a previous opening cannot install an extra polling timer after reopening',
         assert.equal(timers.size, 1);
         monitor.stop(); assert.equal(timers.size, 0);
     } finally { globalThis.setInterval = originalSet; globalThis.clearInterval = originalClear; }
+});
+
+test('task commands call the native running-task endpoint with an encoded ID', async () => {
+    const calls = [];
+    const api = { getUrl: path => `/base/${path}`, ajax: async request => { calls.push(request); } };
+    await sendTaskCommand(api, 'start', 'a/b');
+    await sendTaskCommand(api, 'stop', 'id1');
+    assert.deepEqual(calls, [
+        { url: '/base/ScheduledTasks/Running/a%2Fb', type: 'POST' },
+        { url: '/base/ScheduledTasks/Running/id1', type: 'DELETE' }
+    ]);
+    await assert.rejects(sendTaskCommand(api, 'delete', 'id1'));
+    assert.equal(calls.length, 2);
+});
+
+test('a sent command settles on a new state, a newer last run or its short wait', () => {
+    const task = (state, startedAt = 't0') => ({ state, lastExecution: startedAt ? { startedAt } : null });
+    const entry = { pending: 'start', sending: false, from: 'Idle', fromRun: 't0', until: 1000 };
+    assert.equal(settleTaskCommand({ ...entry, sending: true }, task('Running'), 2000), null, 'still sending');
+    assert.equal(settleTaskCommand(entry, task('Idle'), 999), null);
+    assert.deepEqual(settleTaskCommand(entry, task('Running'), 999), { finished: false });
+    assert.deepEqual(settleTaskCommand(entry, task('Idle', 't1'), 999), { finished: true }, 'a run too short to observe');
+    assert.equal(settleTaskCommand({ ...entry, pending: 'stop', from: 'Running' }, task('Running', 't1'), 999), null, 'a result that arrives before the state changes');
+    assert.deepEqual(settleTaskCommand({ ...entry, pending: 'stop', from: 'Running' }, task('Idle', 't1'), 999), { finished: false });
+    assert.deepEqual(settleTaskCommand(entry, task('Idle'), 1000), { finished: false }, 'the wait ends');
+    assert.equal(lastRunKey(task('Idle', null)), null);
 });

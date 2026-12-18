@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, taskStateLabel, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -99,12 +99,6 @@ test('routine health is quiet but failed or disconnected data remains explicit',
     assert.equal(forecastActivity('loading', true), 'Refreshing…');
     assert.equal(forecastActivity('loading', false), 'Loading…');
     assert.equal(forecastActivity('ready', true), null);
-});
-
-test('Idle describes execution, not disabled scheduling', () => {
-    assert.equal(taskStateLabel('Idle'), 'Not running');
-    assert.equal(taskStateLabel('Running'), 'Running');
-    assert.equal(taskStateLabel('Cancelling'), 'Cancelling');
 });
 
 test('occurrences carry their API partners only', () => {
@@ -254,4 +248,31 @@ test('only a run that really ends after midnight is marked as continuing', () =>
     assert.equal(continuing(at('2026-11-10T23:55:00Z', '2026-11-10T23:55:01Z')), false);
     assert.equal(continuing(at('2026-11-10T23:50:00Z', null)), false);
     assert.equal(continuing(at('2026-11-10T23:50:00Z', '2026-11-11T00:40:00Z')), true);
+});
+
+test('the run button follows the reported state, a request in flight and a run that just ended', () => {
+    assert.deepEqual(runButton('Idle'), { phase: 'idle', action: 'start', progress: null });
+    assert.deepEqual(runButton('Running', { progress: 41.6 }), { phase: 'running', action: 'stop', progress: 42 });
+    assert.deepEqual(runButton('Running', { progress: null }), { phase: 'running', action: 'stop', progress: null }, 'unreported progress');
+    assert.deepEqual(runButton('Cancelling'), { phase: 'stopping', action: null, progress: null });
+    assert.equal(runButton('Idle', { pending: 'start' }).phase, 'starting');
+    assert.equal(runButton('Running', { pending: 'stop', progress: 50 }).phase, 'stopping');
+    assert.deepEqual(runButton('Idle', { finishing: true }), { phase: 'finishing', action: null, progress: null });
+    assert.equal(runButton('Running', { finishing: true, progress: 5 }).phase, 'running', 'a new run wins over the last one finishing');
+    assert.equal(runButton(undefined).action, null, 'an unknown state offers no command');
+});
+
+test('the run button names the task and its progress for assistive technology', () => {
+    assert.equal(runButtonLabel(runButton('Idle'), 'Scan'), 'Run Scan now');
+    assert.equal(runButtonLabel(runButton('Running', { progress: 7 }), 'Scan'), 'Scan is running, 7%. Stop task');
+    assert.equal(runButtonLabel(runButton('Running'), 'Scan'), 'Scan is running, progress not reported. Stop task');
+    assert.equal(runButtonLabel(runButton('Idle', { finishing: true }), 'Scan'), 'Scan finished');
+});
+
+test('refused commands explain what to do and never read as success', () => {
+    assert.match(taskCommandError({ status: 403 }, 'start'), /administrators/);
+    assert.match(taskCommandError({ response: { status: 404 } }, 'start'), /Refresh the timeline/);
+    assert.match(taskCommandError({ status: 401 }, 'stop'), /Sign in/);
+    assert.match(taskCommandError(new Error('offline'), 'start'), /did not start/);
+    assert.match(taskCommandError({ status: 500 }, 'stop'), /did not stop/);
 });

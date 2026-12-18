@@ -60,8 +60,29 @@ export function explainSource(source) {
     return { label: labels[source.projectionStatus] || 'Unavailable', reason: reasons[source.reasonCode] || (source.projectionStatus === 'projected' ? 'Calculated from the configured calendar rule; execution is not guaranteed.' : 'This source cannot currently be placed on the calendar.') };
 }
 
-export function taskStateLabel(state) {
-    return state === 'Idle' ? 'Not running' : state || 'Unknown';
+// One button shows Jellyfin's task state and runs or stops the task.
+// Phases: idle (Run now), starting, running (a progress bar; null progress is unreported), stopping, finishing (a run just ended).
+export function runButton(state, { pending = null, progress = null, finishing = false } = {}) {
+    if (pending === 'start') return { phase: 'starting', action: null, progress: null };
+    if (pending === 'stop' || state === 'Cancelling') return { phase: 'stopping', action: null, progress: null };
+    if (state === 'Running') return { phase: 'running', action: 'stop', progress: Number.isFinite(progress) ? Math.round(progress) : null };
+    if (finishing) return { phase: 'finishing', action: null, progress: null };
+    return { phase: 'idle', action: state === 'Idle' ? 'start' : null, progress: null };
+}
+
+export function runButtonLabel(button, name) {
+    if (button.phase === 'running') return `${name} is running, ${button.progress === null ? 'progress not reported' : `${button.progress}%`}. Stop task`;
+    return { idle: `Run ${name} now`, starting: `Starting ${name}`, stopping: `Stopping ${name}`, finishing: `${name} finished` }[button.phase];
+}
+
+export function taskCommandError(error, action) {
+    const status = error?.status ?? error?.response?.status;
+    if (status === 401) return 'Your session has ended. Sign in again to run tasks.';
+    if (status === 403) return 'Only administrators can run or stop tasks.';
+    if (status === 404) return 'Jellyfin no longer has this task. Refresh the timeline.';
+    return action === 'stop'
+        ? 'Jellyfin did not stop the task. Try again, and check the server logs if it keeps failing.'
+        : 'Jellyfin did not start the task. Try again, and check the server logs if it keeps failing.';
 }
 
 export function forecastActivity(status, hasForecast) {

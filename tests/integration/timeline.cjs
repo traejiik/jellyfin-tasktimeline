@@ -231,6 +231,35 @@ async function checkContrast(page, root) {
         assert.equal(await root.locator('[data-off-count]').innerText(), '2');
         assert.equal(await root.locator('[data-week-content] .tt-chip-hot').count(), 2);
         await page.waitForFunction(() => ['awaiting-live', 'live'].includes(document.querySelector('[data-timeline]').dataset.liveStatus));
+        // Run now and Stop: a refused request shows an error; an accepted one waits for Jellyfin's reported state.
+        const commands = [];
+        let commandStatus = 500;
+        await page.route('**/ScheduledTasks/Running/**', route => {
+            commands.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+            return route.fulfill({ status: commandStatus, body: '' });
+        });
+        const detail = root.locator('[data-detail]'), run = detail.locator('.tt-run');
+        const phase = value => page.waitForFunction(v => document.querySelector('[data-detail] .tt-run')?.dataset.phase === v, value);
+        assert.equal(await run.getAttribute('data-phase'), 'idle');
+        await run.click();
+        await detail.getByText('Jellyfin did not start the task.', { exact: false }).waitFor();
+        await phase('idle');
+        commandStatus = 204;
+        await run.click();
+        await phase('starting');
+        assert.ok(await detail.locator('.tt-command-error').isHidden());
+        await page.evaluate(() => window.timelineReceiver({ Data: [{ Id: 'a', State: 'Running', CurrentProgressPercentage: 37 }] }));
+        await phase('running');
+        assert.equal(await run.locator('.tt-run-pct').innerText(), '37%');
+        assert.match(await run.getAttribute('aria-label'), /is running, 37%\. Stop task$/);
+        await run.click();
+        await phase('stopping');
+        await page.evaluate(() => window.timelineReceiver({ Data: [{ Id: 'a', State: 'Idle', CurrentProgressPercentage: null }] }));
+        await phase('finishing');
+        await phase('idle');
+        assert.deepEqual(commands.map(c => c.replace(/^(\w+) .*\/ScheduledTasks\//, '$1 ')), ['POST Running/a', 'POST Running/a', 'DELETE Running/a']);
+        await page.unroute('**/ScheduledTasks/Running/**');
+        console.log('PASS: Run now and Stop report refusals, wait for the reported state and use the native endpoint');
         await root.locator('[data-notice]').evaluate(el => { window.timelineStatusMutations = 0; window.timelineStatusObserver = new MutationObserver(() => window.timelineStatusMutations++); window.timelineStatusObserver.observe(el, { childList: true, subtree: true, characterData: true }); });
         await page.evaluate(() => window.timelineReceiver({ Data: [{ Id: 'a', State: 'Running', CurrentProgressPercentage: 0 }, { Id: 'b', State: 'Running', CurrentProgressPercentage: null }] }));
         await page.waitForFunction(() => document.querySelectorAll('[data-running] progress').length === 2);
