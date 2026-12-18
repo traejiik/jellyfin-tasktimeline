@@ -267,11 +267,14 @@ export default function (view) {
     function longDate(instant) { return date(instant, { weekday: 'long', month: 'long', hour: undefined, minute: undefined }); }
     function hidden(element) { element.setAttribute('aria-hidden', 'true'); return element; }
     function focusKeyOf(o) { return `start:${o.taskId}:${o.start}:${o.task.occurrences.filter(x => x.start === o.start).indexOf(o)}`; }
+    function isEstimate(o) { return o.startBasis === 'intervalTimer'; }
+    // Interval starts are estimates: marked with ≈ wherever a start time is shown.
+    function startTime(o) { return `${isEstimate(o) ? '≈' : ''}${clock(o.start)}`; }
     function startLabel(o) {
-        return `${o.task.name}, ${weekday(o.start)} ${dayNumber(o.start)} at ${clock(o.start)}, last run ${duration(o.lastRecordedDurationMs)}${o.partners.length ? `, overlaps ${plural(o.partners.length, 'other task')}` : ''}`;
+        return `${o.task.name}, ${isEstimate(o) ? 'estimated for ' : ''}${weekday(o.start)} ${dayNumber(o.start)} at ${clock(o.start)}, last run ${duration(o.lastRecordedDurationMs)}${o.partners.length ? `, overlaps ${plural(o.partners.length, 'other task')}` : ''}`;
     }
     function startControl(o, cls) {
-        const control = button('', 'select-start', o.taskId, cls);
+        const control = button('', 'select-start', o.taskId, isEstimate(o) ? `${cls} tt-estimated` : cls);
         control.dataset.start = String(o.start); control.dataset.occurrenceId = o.occurrenceId; control.dataset.focusKey = focusKeyOf(o);
         control.setAttribute('aria-pressed', String(o.occurrenceId === state.resolved.occurrenceId));
         control.setAttribute('aria-label', startLabel(o));
@@ -283,7 +286,7 @@ export default function (view) {
         return control;
     }
     function taskSummary(task) {
-        const projected = task.sources.filter(s => s.projectionStatus === 'projected').map(s => s.summary);
+        const projected = task.sources.filter(s => modules.model.isDated(s)).map(s => s.summary);
         const when = projected.length ? projected.join(', ') : task.sources.length ? 'Start time unknown' : 'No configured triggers';
         return `${when} · last ${duration(task.lastExecution?.durationMs)}`;
     }
@@ -325,12 +328,21 @@ export default function (view) {
                     const cell = node('div', `tt-week-cell${column.containsNow ? ' tt-today' : ''}`);
                     const starts = column.occurrences.filter(o => o.taskId === task.taskId);
                     if (!starts.length) cell.append(hidden(node('span', 'tt-none', '–')));
-                    for (const o of starts) {
+                    // A short interval can start dozens of times a day: show a few and open Day view for the rest.
+                    const shown = starts.length > 4 ? starts.slice(0, 3) : starts;
+                    for (const o of shown) {
                         const chip = startControl(o, `tt-chip${o.partners.length ? ' tt-chip-hot' : ''}`);
                         if (o.partners.length) chip.append(hidden(node('span', 'tt-mark', '!')));
-                        chip.append(node('span', '', clock(o.start)));
-                        chip.title = `${longDate(o.start)}, ${clock(o.start)}`;
+                        chip.append(node('span', '', startTime(o)));
+                        chip.title = `${longDate(o.start)}, ${clock(o.start)}${isEstimate(o) ? ', estimated' : ''}`;
                         cell.append(chip);
+                    }
+                    if (shown.length < starts.length) {
+                        const day = column.days.find(d => starts[3].start >= d.start && starts[3].start < d.end) ?? column.days[0];
+                        const more = button(`+${starts.length - shown.length}`, 'open-day', day?.key ?? '', 'tt-chip tt-chip-more');
+                        more.dataset.focusKey = `more:${task.taskId}:${column.weekday}`;
+                        more.setAttribute('aria-label', `${plural(starts.length - shown.length, 'more start')} for ${task.name}; open Day view`);
+                        cell.append(more);
                     }
                     row.append(cell);
                 }
@@ -451,13 +463,13 @@ export default function (view) {
             const block = startControl(o, `tt-block${hot ? ' tt-block-hot' : ''}${event.tall ? ' tt-tall' : ''}`);
             Object.assign(block.style, { top: `${event.top + 2}px`, height: `${drawn(event) - 4}px`,
                 left: `calc(${event.column} * 100% / ${event.columns} + 6px)`, width: `calc(${event.span} * 100% / ${event.columns} - 8px)` });
-            const meta = `${o.end !== null ? `${clock(o.start)}–${clock(o.end)} · last ${duration(o.lastRecordedDurationMs)}` : `${clock(o.start)} · duration unknown`}${event.continues ? ' · continues' : ''}`;
+            const meta = `${o.end !== null ? `${startTime(o)}–${clock(o.end)} · last ${duration(o.lastRecordedDurationMs)}` : `${clock(o.start)} · duration unknown`}${event.continues ? ' · continues' : ''}`;
             if (event.tall) {
                 block.append(node('strong', '', o.task.name), node('span', 'tt-mono', meta));
                 if (hot) block.append(node('span', 'tt-warn-text', `! Overlaps ${plural(o.partners.length, 'task')}`));
             } else {
                 const line = node('span', 'tt-block-line');
-                line.append(node('span', 'tt-mono', `${hot ? '! ' : ''}${clock(o.start)}`), node('strong', '', o.task.name));
+                line.append(node('span', 'tt-mono', `${hot ? '! ' : ''}${startTime(o)}`), node('strong', '', o.task.name));
                 block.append(line);
             }
             area.append(block);
@@ -515,7 +527,7 @@ export default function (view) {
     }
     function agendaRow(o, extra) {
         const row = node('div', `tt-agenda-row ${extra}`.trim()), select = startControl(o, 'tt-agenda-select');
-        for (const [col, text] of [['time', clock(o.start)], ['name', o.task.name], ['category', o.task.category], ['last', duration(o.lastRecordedDurationMs)]]) {
+        for (const [col, text] of [['time', startTime(o)], ['name', o.task.name], ['category', o.task.category], ['last', duration(o.lastRecordedDurationMs)]]) {
             const cell = node('span', '', text); cell.dataset.col = col; select.append(cell);
         }
         const overlap = node('span'); overlap.dataset.col = 'overlaps';
@@ -615,7 +627,7 @@ export default function (view) {
         host.append(badges);
         if (o) {
             const when = node('div', 'tt-when'), start = node('div'), end = node('div');
-            start.append(node('span', 'tt-label', 'Projected start'), node('strong', '', date(o.start)));
+            start.append(node('span', 'tt-label', isEstimate(o) ? 'Estimated start' : 'Projected start'), node('strong', '', `${isEstimate(o) ? '≈ ' : ''}${date(o.start)}`));
             end.append(node('span', 'tt-label', 'Estimated end'), node('strong', '', endText(o)), node('span', 'tt-caption', 'Based on last run'));
             when.append(start, end); host.append(when, commandControl(task));
             const overlaps = detailSection('Overlapping tasks');
@@ -646,6 +658,7 @@ export default function (view) {
         for (const source of task.sources) {
             const copy = modules.model.explainSource(source), entry = node('div', 'tt-detail-entry');
             entry.append(node('strong', '', source.summary));
+            if (source.projectionStatus === 'estimated') entry.append(node('span', 'tt-time-limit', 'Estimated from when Jellyfin last armed this timer'));
             const limit = modules.model.timeLimitText(source.timeLimitMs);
             if (limit) entry.append(node('span', 'tt-time-limit', limit));
             if (modules.model.needsCaution(source)) {

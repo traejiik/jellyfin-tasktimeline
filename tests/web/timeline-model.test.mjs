@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError, describeRun, needsCaution, timeLimitText } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError, describeRun, needsCaution, timeLimitText, isDated } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -305,4 +305,18 @@ test('time limits read in hours, as Jellyfin shows them', () => {
     assert.equal(timeLimitText(9000000), 'Time limit: 2.5 hours');
     assert.equal(timeLimitText(null), '');
     assert.equal(timeLimitText(0), '');
+});
+
+test('estimated interval starts are dated, need no caution and stay off the undated list', () => {
+    assert.equal(isDated({ projectionStatus: 'estimated' }), true);
+    assert.equal(isDated({ projectionStatus: 'timingUnknown' }), false);
+    assert.equal(needsCaution({ projectionStatus: 'estimated' }), false);
+    assert.equal(explainSource({ projectionStatus: 'estimated', reasonCode: null }).label, 'Estimated');
+    const forecast = forecastFixture();
+    const interval = forecast.triggers.find(t => t.type === 'IntervalTrigger');
+    const before = buildTimelineModel(forecast, { now: 0 }).offCalendarSourceCount;
+    interval.projectionStatus = 'estimated'; interval.reasonCode = null;
+    const model = buildTimelineModel(forecast, { now: 0 });
+    assert.equal(model.offCalendarSourceCount, before - 1);
+    assert.ok(!model.offCalendar.some(s => s.sourceId === interval.sourceId));
 });

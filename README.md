@@ -31,7 +31,7 @@ Download the ZIP from [Releases](https://github.com/traejiik/jellyfin-tasktimeli
 ## Features
 
 - **Day, Week and Agenda views** of the next seven days, grouped by category or ordered by start time.
-- **Forecasts** for daily and weekly triggers, with event-based triggers and unknown timing listed apart.
+- **Forecasts** for daily and weekly triggers, and estimated starts (≈) for interval triggers, with event-based triggers listed apart.
 - **Overlaps** between tasks, estimated from each task's last run.
 - **Live progress** of running tasks, as Jellyfin reports it.
 - **Details** for each start: its overlaps, later starts this week, triggers and recent runs.
@@ -43,7 +43,7 @@ Forecasts are projections, not guarantees.
 ## Troubleshooting
 
 - **Task Timeline is missing from the dashboard:** check that **Dashboard > Plugins** lists it as active, and restart Jellyfin after installing or updating.
-- **A task shows "Timing unknown":** Jellyfin does not expose when an interval trigger last started its timer, so its next start can't be predicted.
+- **A task shows "Timing unknown":** interval starts are estimated from when Jellyfin arms the timer. Task Timeline sees that at server startup and whenever a task's triggers are saved, so restart Jellyfin once after installing it.
 - **Something else:** [open an issue](https://github.com/traejiik/jellyfin-tasktimeline/issues) with the Task Timeline and Jellyfin versions, what you expected, and any Task Timeline lines from Jellyfin's log.
 
 ## Build
