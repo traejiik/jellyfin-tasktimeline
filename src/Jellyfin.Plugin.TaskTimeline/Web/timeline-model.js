@@ -62,13 +62,17 @@ export function timeLimitText(ms) {
 }
 
 // Only sources the calendar cannot place need a caution; projected and event-based triggers speak for themselves.
-export function needsCaution(source) { return !['projected', 'eventBased'].includes(source.projectionStatus); }
+export function needsCaution(source) { return !['projected', 'estimated', 'eventBased'].includes(source.projectionStatus); }
+
+// Calendar rules are projected; interval timers are estimated from when Jellyfin armed them. Both have dated starts.
+export function isDated(source) { return source.projectionStatus === 'projected' || source.projectionStatus === 'estimated'; }
 
 export function explainSource(source) {
-    const labels = { projected: 'Projected', timingUnknown: 'Timing unknown', eventBased: 'Event-based', unsupported: 'Unsupported rule' };
+    const labels = { projected: 'Projected', estimated: 'Estimated', timingUnknown: 'Timing unknown', eventBased: 'Event-based', disabled: 'Won’t run', unsupported: 'Unsupported rule' };
     const reasons = {
-        intervalAnchorUnavailable: 'Jellyfin does not expose the interval timer anchor, so its next start is unknown.',
+        intervalAnchorUnavailable: 'Task Timeline has not seen when Jellyfin armed this timer, so its next start can’t be estimated. It will after Jellyfin restarts or this task’s triggers are saved.',
         startupEvent: 'Runs when Jellyfin starts. There is no future timestamp to show.',
+        taskDisabled: 'The task reports itself disabled, so Jellyfin skips this trigger. Run now still runs it.',
         invalidIntervalRule: 'The interval configuration cannot be interpreted safely.',
         unknownTriggerType: 'This trigger type is not supported for prediction.',
         invalidCalendarRule: 'The calendar configuration cannot be interpreted safely.',
@@ -121,12 +125,13 @@ export function timelineNotice(forecastStatus, liveStatus, hasForecast) {
 
 function offCalendarGroups(offCalendar, noTriggerTasks) {
     const definitions = [
-        ['timingUnknown', 'Timing unknown', 'Jellyfin does not expose these interval timers’ anchors, so their next start cannot be determined.'],
+        ['timingUnknown', 'Timing unknown', 'Task Timeline has not seen when Jellyfin armed these interval timers, so their next start cannot be estimated yet.'],
         ['eventBased', 'Event-based', 'These sources run on events such as server startup. There is no known future timestamp to show.'],
+        ['disabled', 'Disabled', 'These tasks report themselves disabled, so Jellyfin skips their triggers. Run now still runs them.'],
         ['unsupported', 'Unsupported', 'These rules cannot be projected safely. Select a task for its specific limitation, including clock changes or unsupported trigger types.']
     ];
     const groups = definitions.map(([id, label, description]) => ({ id, label, description, unit: 'sources',
-        items: offCalendar.filter(source => (['timingUnknown', 'eventBased'].includes(source.projectionStatus) ? source.projectionStatus : 'unsupported') === id) }));
+        items: offCalendar.filter(source => (['timingUnknown', 'eventBased', 'disabled'].includes(source.projectionStatus) ? source.projectionStatus : 'unsupported') === id) }));
     groups.push({ id: 'noTriggers', label: 'No triggers', unit: 'tasks', description: 'These tasks have no configured triggers. They are counted separately from undated trigger sources.',
         items: noTriggerTasks.map(task => ({ taskId: task.taskId, task, summary: 'No configured triggers' })) });
     return groups.filter(group => group.items.length > 0);
@@ -158,12 +163,12 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
         ? [...new Set(tasks.map(t => t.category))].sort((a, b) => a.localeCompare(b)).map(label => ({ label, tasks: tasks.filter(t => t.category === label).sort(compare), overlapCount: pairs.filter(p => p.first?.task.category === label || p.second?.task.category === label).length }))
         : [{ label: null, tasks: [...tasks].sort(compare), overlapCount: pairs.length }];
     const nextStart = occurrences.filter(o => o.start >= now).sort((a, b) => a.start - b.start)[0] ?? null;
-    const offCalendar = forecast.triggers.filter(s => s.projectionStatus !== 'projected').map(s => ({ ...s, task: taskMap.get(s.taskId), ...explainSource(s) }));
+    const offCalendar = forecast.triggers.filter(s => !isDated(s)).map(s => ({ ...s, task: taskMap.get(s.taskId), ...explainSource(s) }));
     const noTriggerTasks = tasks.filter(t => t.sources.length === 0);
     return { axis, tasks, occurrences, pairs, groups, selectedTaskId: taskMap.has(selectedTaskId) ? selectedTaskId : tasks[0]?.taskId ?? null,
         running: tasks.filter(t => t.state === 'Running'), nextStart, nextStarts: nextStart ? occurrences.filter(o => o.start === nextStart.start) : [],
         offCalendar, offCalendarGroups: offCalendarGroups(offCalendar, noTriggerTasks),
-        offCalendarSourceCount: forecast.triggers.filter(s => s.projectionStatus !== 'projected').length,
+        offCalendarSourceCount: forecast.triggers.filter(s => !isDated(s)).length,
         noTriggerTasks, overlapPairCount: pairs.length, now };
 }
 

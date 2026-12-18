@@ -20,20 +20,24 @@ public sealed class ForecastBuilder
             var execution = LastExecution(task.LastExecution);
             var progress = task.State == "Running" && task.ProgressPercentage is { } value && double.IsFinite(value) && value is >= 0 and <= 100
                 ? (double?)value : null;
-            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution)));
+            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution), task.Enabled));
             for (var i = 0; i < task.Triggers.Count; i++)
             {
                 var trigger = task.Triggers[i];
                 // Response-local indices avoid assumptions about native trigger IDs.
                 var sourceId = $"s{triggers.Count}";
-                var projection = CalendarProjector.Project(trigger, now, end, zone, cancellationToken);
+                var interval = trigger.Type == "IntervalTrigger";
+                // When a disabled task's trigger fires, Jellyfin returns without running it or re-arming the trigger.
+                var projection = !task.Enabled ? new CalendarProjection("disabled", "taskDisabled", [])
+                    : interval ? IntervalProjector.Project(trigger, task.TriggersArmedAt, KnownRuns(task), now, end, cancellationToken)
+                    : CalendarProjector.Project(trigger, now, end, zone, cancellationToken);
                 triggers.Add(new(sourceId, task.TaskId, trigger.Type, Summary(trigger), projection.Status, projection.ReasonCode, TimeLimitMs(trigger.MaxRuntimeTicks)));
                 foreach (var start in projection.Starts)
                 {
                     var duration = execution?.DurationMs;
                     DateTime? estimatedEnd = duration is { } ms && ms <= (DateTime.MaxValue.Ticks - start.Ticks) / TimeSpan.TicksPerMillisecond
                         ? start.AddTicks(ms * TimeSpan.TicksPerMillisecond) : null;
-                    occurrences.Add(new($"o{occurrences.Count}", task.TaskId, sourceId, start, "calendarRule", duration, estimatedEnd));
+                    occurrences.Add(new($"o{occurrences.Count}", task.TaskId, sourceId, start, interval ? "intervalTimer" : "calendarRule", duration, estimatedEnd));
                 }
             }
         }
@@ -42,6 +46,9 @@ public sealed class ForecastBuilder
         var zoneId = !zone.HasIanaId && TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var ianaId) ? ianaId : zone.Id;
         return new(now.UtcDateTime, now.UtcDateTime, end.UtcDateTime, zoneId, tasks, triggers, ordered, OverlapDetector.Find(ordered, cancellationToken));
     }
+
+    private static ExecutionInput[] KnownRuns(TaskInput task) =>
+        (task.RecentRuns ?? []).Concat(task.LastExecution is null ? [] : [task.LastExecution]).ToArray();
 
     // Recorded runs plus Jellyfin's last result, which covers runs from before the plugin started recording.
     private static ForecastExecution[] RecentRuns(TaskInput task, ForecastExecution? last)

@@ -8,7 +8,7 @@ public interface ITaskSnapshotReader
     IReadOnlyList<TaskInput> Read(CancellationToken cancellationToken);
 }
 
-public sealed class TaskSnapshotReader(ITaskManager taskManager, IRunHistory history) : ITaskSnapshotReader
+public sealed class TaskSnapshotReader(ITaskManager taskManager, IRunHistory history, ITaskArmingClock arming) : ITaskSnapshotReader
 {
     public IReadOnlyList<TaskInput> Read(CancellationToken cancellationToken)
     {
@@ -19,10 +19,20 @@ public sealed class TaskSnapshotReader(ITaskManager taskManager, IRunHistory his
         {
             cancellationToken.ThrowIfCancellationRequested();
             var info = ScheduledTaskHelpers.GetTaskInfo(worker);
-            tasks.Add(Map(info, history.Recent(info.Id)));
+            // Jellyfin skips every trigger of a task that reports itself disabled (it still runs on request).
+            var enabled = worker.ScheduledTask is not IConfigurableScheduledTask { IsEnabled: false };
+            tasks.Add(Map(info, history.Recent(info.Id)) with { TriggersArmedAt = ArmedAt(info.Id), Enabled = enabled });
         }
 
         return tasks;
+    }
+
+    // Triggers are armed at startup and re-armed when they are saved; the later of the two is the anchor.
+    private DateTime? ArmedAt(string taskId)
+    {
+        var startup = arming.StartupArmedAt;
+        var saved = arming.TriggersSavedAt(taskId);
+        return startup is null ? null : saved > startup ? saved : startup;
     }
 
     public static TaskInput Map(TaskInfo task, IReadOnlyList<RecordedRun>? recentRuns = null)

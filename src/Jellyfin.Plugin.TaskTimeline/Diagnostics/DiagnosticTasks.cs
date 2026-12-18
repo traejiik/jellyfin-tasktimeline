@@ -45,4 +45,21 @@ public sealed class IndeterminateDiagnosticTask : DiagnosticTask
     public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
         => Task.Delay(TimeSpan.FromSeconds(12), cancellationToken);
 }
+
+// Reports itself disabled, so Jellyfin skips its triggers; Run now still runs it.
+public sealed class DisabledDiagnosticTask : DiagnosticTask, IConfigurableScheduledTask
+{
+    public override string Name => "Task Timeline diagnostic — disabled";
+
+    public override string Key => "TaskTimeline.Diagnostics.Disabled";
+
+    public bool IsHidden => false;
+
+    public bool IsEnabled => false;
+
+    public bool IsLogged => true;
+
+    public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+        => Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+}
 #endif
