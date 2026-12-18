@@ -303,6 +303,9 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 @keyframes tt-lit-1{0%{background-color:transparent;animation-timing-function:ease-out}6%,60%{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent);animation-timing-function:ease-in-out}100%{background-color:transparent}}
 @media(prefers-reduced-motion:reduce){.tt-flash,.tt-lit{animation:none}.tt-lit{background-color:color-mix(in srgb,var(--tt-warn) 14%,transparent)}}
 .tt-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+/* Related pieces sit closer than sections: the pills belong to the title, Run now to the start and end times. */
+.tt-detail-head+.tt-tags{margin-top:-12px}
+.tt-detail>.tt-when+.tt-command,.tt-detail>.tt-muted+.tt-command{margin-top:-8px}
 .tt-command{display:flex;flex-direction:column;gap:6px}
 .tt-run{position:relative;width:100%;height:40px;padding:0;overflow:hidden;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-sm);background:var(--tt-raised);font-weight:500}
 .tt-run[aria-disabled=true]{cursor:default}
