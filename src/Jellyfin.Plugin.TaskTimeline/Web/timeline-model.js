@@ -68,10 +68,11 @@ export function needsCaution(source) { return !['projected', 'estimated', 'event
 export function isDated(source) { return source.projectionStatus === 'projected' || source.projectionStatus === 'estimated'; }
 
 export function explainSource(source) {
-    const labels = { projected: 'Projected', estimated: 'Estimated', timingUnknown: 'Timing unknown', eventBased: 'Event-based', unsupported: 'Unsupported rule' };
+    const labels = { projected: 'Projected', estimated: 'Estimated', timingUnknown: 'Timing unknown', eventBased: 'Event-based', disabled: 'Won’t run', unsupported: 'Unsupported rule' };
     const reasons = {
         intervalAnchorUnavailable: 'Task Timeline has not seen when Jellyfin armed this timer, so its next start can’t be estimated. It will after Jellyfin restarts or this task’s triggers are saved.',
         startupEvent: 'Runs when Jellyfin starts. There is no future timestamp to show.',
+        taskDisabled: 'The task reports itself disabled, so Jellyfin skips this trigger. Run now still runs it.',
         invalidIntervalRule: 'The interval configuration cannot be interpreted safely.',
         unknownTriggerType: 'This trigger type is not supported for prediction.',
         invalidCalendarRule: 'The calendar configuration cannot be interpreted safely.',
@@ -126,10 +127,11 @@ function offCalendarGroups(offCalendar, noTriggerTasks) {
     const definitions = [
         ['timingUnknown', 'Timing unknown', 'Task Timeline has not seen when Jellyfin armed these interval timers, so their next start cannot be estimated yet.'],
         ['eventBased', 'Event-based', 'These sources run on events such as server startup. There is no known future timestamp to show.'],
+        ['disabled', 'Disabled', 'These tasks report themselves disabled, so Jellyfin skips their triggers. Run now still runs them.'],
         ['unsupported', 'Unsupported', 'These rules cannot be projected safely. Select a task for its specific limitation, including clock changes or unsupported trigger types.']
     ];
     const groups = definitions.map(([id, label, description]) => ({ id, label, description, unit: 'sources',
-        items: offCalendar.filter(source => (['timingUnknown', 'eventBased'].includes(source.projectionStatus) ? source.projectionStatus : 'unsupported') === id) }));
+        items: offCalendar.filter(source => (['timingUnknown', 'eventBased', 'disabled'].includes(source.projectionStatus) ? source.projectionStatus : 'unsupported') === id) }));
     groups.push({ id: 'noTriggers', label: 'No triggers', unit: 'tasks', description: 'These tasks have no configured triggers. They are counted separately from undated trigger sources.',
         items: noTriggerTasks.map(task => ({ taskId: task.taskId, task, summary: 'No configured triggers' })) });
     return groups.filter(group => group.items.length > 0);

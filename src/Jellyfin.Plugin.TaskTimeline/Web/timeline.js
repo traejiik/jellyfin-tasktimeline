@@ -232,6 +232,7 @@ export default function (view) {
     }
     function finish(taskId, now) {
         state.finishing.set(taskId, now + 900);
+        void forecastMonitor?.refresh(); // shows the finished run under Recent runs straight away
         const ticket = lifetime;
         setTimeout(() => { if (ticket === lifetime) renderCommands(); }, 950);
     }
@@ -287,7 +288,7 @@ export default function (view) {
     }
     function taskSummary(task) {
         const projected = task.sources.filter(s => modules.model.isDated(s)).map(s => s.summary);
-        const when = projected.length ? projected.join(', ') : task.sources.length ? 'Start time unknown' : 'No configured triggers';
+        const when = task.enabled === false ? 'Disabled' : projected.length ? projected.join(', ') : task.sources.length ? 'Start time unknown' : 'No configured triggers';
         return `${when} · last ${duration(task.lastExecution?.durationMs)}`;
     }
     function renderWeek() {
@@ -623,6 +624,7 @@ export default function (view) {
         if (!task) { host.append(node('p', 'tt-muted', 'Select a task when scheduled task data is available.')); return; }
         const o = selectedOccurrence();
         const badges = node('div', 'tt-tags'); badges.append(tag(task.category));
+        if (task.enabled === false) { const off = tag('Disabled', 'tt-warn'); off.title = 'Jellyfin skips this task’s triggers. Run now still runs it.'; badges.append(off); }
         if (o?.partners.length) badges.append(tag(plural(o.partners.length, 'overlap'), 'tt-warn'));
         host.append(badges);
         if (o) {

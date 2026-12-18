@@ -20,15 +20,16 @@ public sealed class ForecastBuilder
             var execution = LastExecution(task.LastExecution);
             var progress = task.State == "Running" && task.ProgressPercentage is { } value && double.IsFinite(value) && value is >= 0 and <= 100
                 ? (double?)value : null;
-            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution)));
+            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution), task.Enabled));
             for (var i = 0; i < task.Triggers.Count; i++)
             {
                 var trigger = task.Triggers[i];
                 // Response-local indices avoid assumptions about native trigger IDs.
                 var sourceId = $"s{triggers.Count}";
                 var interval = trigger.Type == "IntervalTrigger";
-                var projection = interval
-                    ? IntervalProjector.Project(trigger, task.TriggersArmedAt, KnownRuns(task), now, end, cancellationToken)
+                // When a disabled task's trigger fires, Jellyfin returns without running it or re-arming the trigger.
+                var projection = !task.Enabled ? new CalendarProjection("disabled", "taskDisabled", [])
+                    : interval ? IntervalProjector.Project(trigger, task.TriggersArmedAt, KnownRuns(task), now, end, cancellationToken)
                     : CalendarProjector.Project(trigger, now, end, zone, cancellationToken);
                 triggers.Add(new(sourceId, task.TaskId, trigger.Type, Summary(trigger), projection.Status, projection.ReasonCode, TimeLimitMs(trigger.MaxRuntimeTicks)));
                 foreach (var start in projection.Starts)

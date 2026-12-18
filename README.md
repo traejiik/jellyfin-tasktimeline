@@ -44,6 +44,7 @@ Forecasts are projections, not guarantees.
 
 - **Task Timeline is missing from the dashboard:** check that **Dashboard > Plugins** lists it as active, and restart Jellyfin after installing or updating.
 - **A task shows "Timing unknown":** interval starts are estimated from when Jellyfin arms the timer. Task Timeline sees that at server startup and whenever a task's triggers are saved, so restart Jellyfin once after installing it.
+- **A task shows "Disabled":** its plugin reports it disabled, so Jellyfin skips its triggers and the calendar shows no starts. Run now still runs it.
 - **Something else:** [open an issue](https://github.com/traejiik/jellyfin-tasktimeline/issues) with the Task Timeline and Jellyfin versions, what you expected, and any Task Timeline lines from Jellyfin's log.
 
 ## Build

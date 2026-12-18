@@ -19,7 +19,9 @@ public sealed class TaskSnapshotReader(ITaskManager taskManager, IRunHistory his
         {
             cancellationToken.ThrowIfCancellationRequested();
             var info = ScheduledTaskHelpers.GetTaskInfo(worker);
-            tasks.Add(Map(info, history.Recent(info.Id)) with { TriggersArmedAt = ArmedAt(info.Id) });
+            // Jellyfin skips every trigger of a task that reports itself disabled (it still runs on request).
+            var enabled = worker.ScheduledTask is not IConfigurableScheduledTask { IsEnabled: false };
+            tasks.Add(Map(info, history.Recent(info.Id)) with { TriggersArmedAt = ArmedAt(info.Id), Enabled = enabled });
         }
 
         return tasks;
