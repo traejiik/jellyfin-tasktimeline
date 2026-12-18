@@ -647,7 +647,7 @@ export default function (view) {
             const copy = modules.model.explainSource(source), entry = node('div', 'tt-detail-entry');
             entry.append(node('strong', '', source.summary));
             const limit = modules.model.timeLimitText(source.timeLimitMs);
-            if (limit) entry.append(node('span', 'tt-muted tt-small', limit));
+            if (limit) entry.append(node('span', 'tt-time-limit', limit));
             if (modules.model.needsCaution(source)) {
                 const caution = node('p', 'tt-caution tt-small'), words = node('span');
                 words.append(node('strong', '', `${copy.label}.`), document.createTextNode(` ${copy.reason}`));
