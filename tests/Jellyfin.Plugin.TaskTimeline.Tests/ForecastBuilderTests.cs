@@ -128,5 +128,36 @@ public class ForecastBuilderTests
         Assert.True(result.Occurrences.Last().ProjectedStart < result.RangeEnd);
     }
 
+    [Fact]
+    public void RecentRunsMergeRecordedRunsWithTheLastResultNewestFirst()
+    {
+        var at = Now.UtcDateTime;
+        ExecutionInput Run(int hoursAgo, string outcome) => new(at.AddHours(-hoursAgo), at.AddHours(-hoursAgo).AddSeconds(30), outcome);
+        var recorded = new[] { Run(2, "Completed"), Run(9, "Failed"), Run(1, "Cancelled"), Run(3, "Completed"), Run(4, "Completed"), Run(5, "Completed") };
+        var task = Task("a") with { LastExecution = Run(1, "Cancelled"), RecentRuns = recorded };
+        var runs = new ForecastBuilder().Build([task], Now, TimeZoneInfo.Utc, default).Tasks.Single().RecentRuns;
+        Assert.Equal(ForecastBuilder.RecentRunLimit, runs.Count);
+        Assert.Equal(new[] { "Cancelled", "Completed", "Completed", "Completed", "Completed" }, runs.Select(r => r.Outcome));
+        Assert.Equal(30000, runs[0].DurationMs);
+        Assert.True(runs.Zip(runs.Skip(1)).All(pair => pair.First.StartedAt > pair.Second.StartedAt));
+    }
+
+    [Fact]
+    public void RecentRunsFallBackToTheLastResultBeforeAnythingIsRecorded()
+    {
+        var last = new ExecutionInput(Now.UtcDateTime.AddHours(-1), Now.UtcDateTime, "Completed");
+        var task = Task("a") with { LastExecution = last };
+        Assert.Single(new ForecastBuilder().Build([task], Now, TimeZoneInfo.Utc, default).Tasks.Single().RecentRuns);
+        Assert.Empty(new ForecastBuilder().Build([Task("b")], Now, TimeZoneInfo.Utc, default).Tasks.Single().RecentRuns);
+    }
+
+    [Fact]
+    public void StartupTriggersUseJellyfinsWording()
+    {
+        var response = new ForecastBuilder().Build([Task("a", new TriggerInput("StartupTrigger"))], Now, TimeZoneInfo.Utc, default);
+        Assert.Equal("On application startup", response.Triggers.Single().Summary);
+        Assert.Equal("eventBased", response.Triggers.Single().ProjectionStatus);
+    }
+
     internal static TaskInput Task(string id, params TriggerInput[] triggers) => new(id, id, "Test", "Idle", null, null, triggers);
 }

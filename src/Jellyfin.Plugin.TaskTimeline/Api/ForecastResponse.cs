@@ -6,7 +6,8 @@ public sealed record ForecastResponse(
     IReadOnlyList<ForecastOccurrence> Occurrences, IReadOnlyList<ForecastOverlap> Overlaps);
 
 public sealed record ForecastTask(
-    string TaskId, string Name, string Category, string State, double? ProgressPercentage, ForecastExecution? LastExecution);
+    string TaskId, string Name, string Category, string State, double? ProgressPercentage, ForecastExecution? LastExecution,
+    IReadOnlyList<ForecastExecution> RecentRuns);
 
 public sealed record ForecastExecution(DateTime? StartedAt, DateTime? EndedAt, string Outcome, long? DurationMs);
 

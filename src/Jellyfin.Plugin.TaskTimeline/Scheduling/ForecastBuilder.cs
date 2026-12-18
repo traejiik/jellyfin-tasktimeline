@@ -5,6 +5,8 @@ namespace Jellyfin.Plugin.TaskTimeline.Scheduling;
 
 public sealed class ForecastBuilder
 {
+    public const int RecentRunLimit = 5;
+
     public ForecastResponse Build(IReadOnlyList<TaskInput> snapshot, DateTimeOffset now, TimeZoneInfo zone, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -18,7 +20,7 @@ public sealed class ForecastBuilder
             var execution = LastExecution(task.LastExecution);
             var progress = task.State == "Running" && task.ProgressPercentage is { } value && double.IsFinite(value) && value is >= 0 and <= 100
                 ? (double?)value : null;
-            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution));
+            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution)));
             for (var i = 0; i < task.Triggers.Count; i++)
             {
                 var trigger = task.Triggers[i];
@@ -39,6 +41,18 @@ public sealed class ForecastBuilder
         var ordered = occurrences.OrderBy(x => x.ProjectedStart).ToArray();
         var zoneId = !zone.HasIanaId && TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var ianaId) ? ianaId : zone.Id;
         return new(now.UtcDateTime, now.UtcDateTime, end.UtcDateTime, zoneId, tasks, triggers, ordered, OverlapDetector.Find(ordered, cancellationToken));
+    }
+
+    // Recorded runs plus Jellyfin's last result, which covers runs from before the plugin started recording.
+    private static ForecastExecution[] RecentRuns(TaskInput task, ForecastExecution? last)
+    {
+        var runs = (task.RecentRuns ?? []).Select(LastExecution).OfType<ForecastExecution>().ToList();
+        if (last is not null && !runs.Any(run => run.StartedAt == last.StartedAt))
+        {
+            runs.Add(last);
+        }
+
+        return runs.OrderByDescending(run => run.StartedAt ?? DateTime.MinValue).Take(RecentRunLimit).ToArray();
     }
 
     private static ForecastExecution? LastExecution(ExecutionInput? input)
@@ -64,7 +78,7 @@ public sealed class ForecastBuilder
             "DailyTrigger" => $"Daily at {time} (server time)",
             "WeeklyTrigger" => $"Weekly on {trigger.DayOfWeek} at {time} (server time)",
             "IntervalTrigger" => trigger.IntervalTicks is > 0 ? IntervalSummary(trigger.IntervalTicks.Value) : "Invalid interval",
-            "StartupTrigger" => "At server startup",
+            "StartupTrigger" => "On application startup",
             _ => $"Unsupported trigger ({trigger.Type})"
         };
     }

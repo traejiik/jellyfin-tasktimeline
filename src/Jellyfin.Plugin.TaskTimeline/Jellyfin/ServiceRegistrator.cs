@@ -11,5 +11,8 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<ITaskSnapshotReader, TaskSnapshotReader>();
         serviceCollection.AddSingleton<ForecastBuilder>();
+        serviceCollection.AddSingleton<RunHistoryStore>();
+        serviceCollection.AddSingleton<IRunHistory>(services => services.GetRequiredService<RunHistoryStore>());
+        serviceCollection.AddHostedService<RunHistoryRecorder>();
     }
 }

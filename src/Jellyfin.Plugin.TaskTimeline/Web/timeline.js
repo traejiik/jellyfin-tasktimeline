@@ -153,6 +153,19 @@ export default function (view) {
         if (!state.forecast) return;
         rebuild(); renderRunning(); renderCommands();
     }
+    function svgIcon(paths) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+        for (const d of paths) { const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); svg.append(path); }
+        return svg;
+    }
+    function cautionIcon() { return svgIcon(['M12 3.5 2.5 20h19z', 'M12 10v4.5', 'M12 17.5v.01']); }
+    // Each outcome differs in shape as well as colour.
+    function outcomeIcon(outcome) {
+        const marks = { Completed: ['m8 12.5 2.8 2.8L16.5 9.5'], Failed: ['m9 9 6 6', 'm15 9-6 6'], Cancelled: ['M8.5 12h7'], Aborted: ['M12 7.5v5', 'M12 16v.01'] }[outcome] ?? ['M12 16v.01', 'M10 9.5a2 2 0 1 1 2.5 1.9c-.4.2-.5.5-.5.9v.7'];
+        const svg = svgIcon(['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z', ...marks]); svg.classList.add('tt-history-icon');
+        return svg;
+    }
     function icon(kind) {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         const shape = document.createElementNS('http://www.w3.org/2000/svg', kind === 'stop' ? 'rect' : 'path');
@@ -598,7 +611,6 @@ export default function (view) {
         if (!task) { host.append(node('p', 'tt-muted', 'Select a task when scheduled task data is available.')); return; }
         const o = selectedOccurrence();
         const badges = node('div', 'tt-tags'); badges.append(tag(task.category));
-        if (o) badges.append(tag('Projected', 'tt-blue'));
         if (o?.partners.length) badges.append(tag(plural(o.partners.length, 'overlap'), 'tt-warn'));
         host.append(badges);
         if (o) {
@@ -633,8 +645,13 @@ export default function (view) {
         if (!task.sources.length) sources.append(node('p', 'tt-muted', 'No configured triggers.'));
         for (const source of task.sources) {
             const copy = modules.model.explainSource(source), entry = node('div', 'tt-detail-entry');
-            entry.append(node('strong', '', source.summary), tag(copy.label), node('p', 'tt-muted tt-small', copy.reason));
-            if (source.reasonCode) {
+            entry.append(node('strong', '', source.summary));
+            if (modules.model.needsCaution(source)) {
+                const caution = node('p', 'tt-caution tt-small'), words = node('span');
+                words.append(node('strong', '', `${copy.label}.`), document.createTextNode(` ${copy.reason}`));
+                caution.append(cautionIcon(), words); entry.append(caution);
+            }
+            if (source.reasonCode && modules.model.needsCaution(source)) {
                 const technical = node('details', 'tt-technical'), content = node('div', 'tt-technical-content');
                 for (const [label, value] of [['Projection status', source.projectionStatus], ['Reason code', source.reasonCode]]) {
                     const field = node('div', ''); field.append(node('span', '', label), node('code', '', value)); content.append(field);
@@ -644,8 +661,18 @@ export default function (view) {
             sources.append(entry);
         }
         host.append(sources);
-        const last = detailSection('Last run'), result = task.lastExecution;
-        last.append(node('p', result ? 'tt-small' : 'tt-muted tt-small', result ? `${duration(result.durationMs)} · ${result.outcome} · ${date(result.startedAt)}` : 'No recorded execution result.'));
+        const last = detailSection('Recent runs');
+        if (!task.recentRuns.length) last.append(node('p', 'tt-muted tt-small', 'No recorded runs yet.'));
+        else {
+            const list = node('ol', 'tt-history');
+            for (const run of task.recentRuns) {
+                const { outcome, took } = modules.model.describeRun(run), item = node('li', `tt-history-item tt-outcome-${outcome.toLowerCase()}`), words = node('span', 'tt-history-words');
+                words.append(node('strong', '', outcome)); if (took) words.append(node('span', 'tt-muted', took));
+                item.append(outcomeIcon(outcome), words, node('span', 'tt-muted tt-history-when', run.startedAt ? date(run.startedAt) : 'Unknown'));
+                list.append(item);
+            }
+            last.append(list);
+        }
         if (task.occurrences.some((x, index, all) => all.some((y, other) => other !== index && y.start === x.start))) last.append(node('p', 'tt-muted tt-small', 'Coincident sources remain separate. Jellyfin may queue a repeat; one execution is not guaranteed.'));
         host.append(last);
     }
