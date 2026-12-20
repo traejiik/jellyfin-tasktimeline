@@ -137,19 +137,40 @@ function offCalendarGroups(offCalendar, noTriggerTasks) {
     return groups.filter(group => group.items.length > 0);
 }
 
-// Short repeated tasks usually finish in a second and only sometimes run long, so judge a task by its longest
-// recent run: an overlap is worth a warning only when both tasks could take at least this long.
-export const CONTENTION_MS = 60000;
+// The server judges how long a task can take from 90 days of runs: a quick last run may only have had nothing to do.
+// An overlap is worth a warning when both tasks can run long.
+export function canRunLong(task) { return ['sometimes', 'heavy', 'likely'].includes(task?.load?.weight); }
 
-export function longestRun(task) {
-    const durations = (task?.recentRuns ?? []).map(run => run.durationMs).filter(ms => Number.isFinite(ms) && ms >= 0);
-    return durations.length ? Math.max(...durations) : null;
+export function describeLoad(load) {
+    const usual = formatDuration(load?.usualMs), longest = formatDuration(load?.longestMs);
+    const runs = count => `${count} ${count === 1 ? 'run' : 'runs'}`;
+    switch (load?.weight) {
+        case 'light': return `Always quick: ${longest} at most in ${runs(load.runs)}`;
+        case 'sometimes': return `Usually ${usual}, up to ${longest} · over a minute in ${load.longRuns} of ${runs(load.runs)}`;
+        case 'heavy': return load.runs === 1 ? `Took ${longest} in its only recorded run` : `Usually ${usual}, up to ${longest}`;
+        case 'likely': return 'Can run long when there is something new to process';
+        default: return 'Not enough history yet to tell whether it can run long';
+    }
 }
 
-// A task with no recorded run could take any time.
-export function couldContend(task) {
-    const longest = longestRun(task);
-    return longest === null || longest >= CONTENTION_MS;
+// The same judgement in a few words, for an overlapping task's card.
+export function shortLoad(load) {
+    if (load?.weight === 'sometimes') return `up to ${formatDuration(load.longestMs)}`;
+    return load?.weight === 'heavy' ? `usually ${formatDuration(load.usualMs)}` : 'can run long';
+}
+
+// Why starts shared with other tasks are not flagged.
+export function quietReason(task, others) {
+    const weight = task.load?.weight;
+    if (weight === 'light') return 'Not flagged: this task is always quick.';
+    if (!canRunLong(task)) return 'Not flagged: not enough history yet to tell whether this task can run long.';
+    const unknown = others.filter(other => other.load?.weight !== 'light').map(other => other.name);
+    if (!unknown.length) return 'Not flagged: the others are always quick.';
+    return `Not flagged: not enough history yet for ${unknown.length === others.length ? 'them' : listNames(unknown)}.`;
+}
+
+export function listNames(names, limit = 4) {
+    return names.length > limit ? `${names.slice(0, limit).join(', ')} and ${names.length - limit} more` : names.join(', ');
 }
 
 // Starts joined by overlaps count once: ten tasks starting together are one overlap, not 45 pairs.
@@ -177,9 +198,9 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
         task: taskMap.get(o.taskId) }));
     const occurrenceMap = new Map(occurrences.map(o => [o.occurrenceId, o]));
     const allPairs = forecast.overlaps.map(p => ({ ...p, first: occurrenceMap.get(p.firstOccurrenceId), second: occurrenceMap.get(p.secondOccurrenceId) }));
-    // Warnings cover only pairs that could contend; the rest stay visible as starts that merely coincide.
-    const pairs = allPairs.filter(p => couldContend(p.first?.task) && couldContend(p.second?.task));
-    const quietPairs = allPairs.filter(p => !pairs.includes(p));
+    // Warnings cover only tasks that can both run long; other shared starts stay visible as starts that merely coincide.
+    const pairs = allPairs.filter(p => canRunLong(p.first?.task) && canRunLong(p.second?.task));
+    const flagged = new Set(pairs), quietPairs = allPairs.filter(p => p.kind === 'sameStart' && !flagged.has(p));
     const partnerOf = (o, p) => occurrenceMap.get(p.firstOccurrenceId === o.occurrenceId ? p.secondOccurrenceId : p.firstOccurrenceId);
     const involves = o => p => p.firstOccurrenceId === o.occurrenceId || p.secondOccurrenceId === o.occurrenceId;
     for (const o of occurrences) {

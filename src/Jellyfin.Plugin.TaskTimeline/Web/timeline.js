@@ -633,7 +633,7 @@ export default function (view) {
             end.append(node('span', 'tt-label', 'Estimated end'), node('strong', '', endText(o)), node('span', 'tt-caption', 'Based on last run'));
             when.append(start, end); host.append(when, commandControl(task));
             const overlaps = detailSection('Overlapping tasks');
-            if (!o.overlaps.length && !o.alongside.length) overlaps.append(node('p', 'tt-muted tt-small', 'No other task is projected to run at the same time.'));
+            if (!o.overlaps.length && !o.alongside.length) overlaps.append(node('p', 'tt-muted tt-small', 'No overlap with a task that can run long.'));
             for (const pair of o.overlaps) {
                 const partnerId = pair.firstOccurrenceId === o.occurrenceId ? pair.secondOccurrenceId : pair.firstOccurrenceId;
                 const partner = state.model.occurrences.find(x => x.occurrenceId === partnerId);
@@ -641,16 +641,14 @@ export default function (view) {
                 const entry = node('div', 'tt-partner'), words = node('span');
                 const pick = button(partner.task.name, 'select-start', partner.taskId, 'tt-select');
                 pick.dataset.start = String(partner.start); pick.dataset.occurrenceId = partner.occurrenceId; pick.dataset.focusKey = `partner:${focusKeyOf(partner)}`;
-                words.append(pick, node('span', 'tt-muted tt-small', `${pair.kind === 'sameStart' ? 'Same start' : 'Runs at the same time'}${partner.task.category !== task.category ? ` · ${partner.task.category}` : ''}`));
-                entry.append(words, node('span', 'tt-mono tt-small', partner.end !== null && partner.end > partner.start ? `${clock(partner.start)}–${clock(partner.end)}` : clock(partner.start)));
+                words.append(pick, node('span', 'tt-muted tt-small', `${pair.kind === 'sameStart' ? 'Same start' : partner.start < o.start ? 'May still be running' : 'May start before this ends'}${partner.task.category !== task.category ? ` · ${partner.task.category}` : ''} · ${modules.model.shortLoad(partner.task.load)}`));
+                entry.append(words, node('span', 'tt-mono tt-small', partner.end !== null && clock(partner.end) !== clock(partner.start) ? `${clock(partner.start)}–${clock(partner.end)}` : clock(partner.start)));
                 overlaps.append(entry);
             }
-            // Starts that coincide with short tasks: not a warning, but worth seeing when spreading tasks out.
+            // Shared starts that need no warning are still worth seeing when spreading tasks out.
             if (o.alongside.length) {
-                const names = o.alongside.map(x => x.task.name), shown = names.slice(0, 4);
-                const list = names.length > shown.length ? `${shown.join(', ')} and ${names.length - shown.length} more` : shown.join(', ');
-                const note = node('p', 'tt-alongside tt-small');
-                note.append(node('span', '', `Starts at the same time as ${list}.`), node('span', 'tt-time-limit', 'Not flagged: at least one task in each pair has only taken under a minute recently.'));
+                const others = o.alongside.map(x => x.task), note = node('p', 'tt-alongside tt-small');
+                note.append(node('span', '', `Starts at the same time as ${modules.model.listNames(others.map(t => t.name))}.`), node('span', 'tt-time-limit', modules.model.quietReason(task, others)));
                 overlaps.append(note);
             }
             host.append(overlaps);
@@ -679,7 +677,8 @@ export default function (view) {
             sources.append(entry);
         }
         host.append(sources);
-        const last = detailSection('Recent runs');
+        const last = detailSection('Recent runs'), load = node('p', 'tt-time-limit', modules.model.describeLoad(task.load));
+        load.title = 'Judged from the last 90 days of recorded runs'; last.append(load);
         if (!task.recentRuns.length) last.append(node('p', 'tt-muted tt-small', 'No recorded runs yet.'));
         else {
             const list = node('ol', 'tt-history');
@@ -702,7 +701,7 @@ export default function (view) {
         message(); syncTheme();
         q('[data-zone-warning]').hidden = !model.axis.warning; setText('[data-zone-warning]', model.axis.warning || '');
         setText('[data-overlap-count]', model.overlapCount);
-        setText('[data-overlap-note]', model.sharedStartCount ? `Tasks that could run long · ${plural(model.sharedStartCount, 'shared start')} of short tasks not flagged` : 'Tasks that could run long');
+        setText('[data-overlap-note]', model.sharedStartCount ? `Between tasks that can run long · ${plural(model.sharedStartCount, 'other shared start')} not flagged` : 'Between tasks that can run long');
         setText('[data-off-count]', model.offCalendarSourceCount);
         renderOffCalendar(); renderDetail(); renderRunning(); tick();
         if (state.view === 'day') renderDay(); else if (state.view === 'agenda') renderAgenda(); else renderWeek();
