@@ -9,7 +9,7 @@ public sealed record ForecastResponse(
 
 public sealed record ForecastTask(
     string TaskId, string Name, string Category, string State, double? ProgressPercentage, ForecastExecution? LastExecution,
-    IReadOnlyList<ForecastExecution> RecentRuns, TaskLoad Load);
+    IReadOnlyList<ForecastExecution> RecentRuns, TaskLoad Load, bool Enabled = true);
 
 public sealed record ForecastExecution(DateTime? StartedAt, DateTime? EndedAt, string Outcome, long? DurationMs);
 

@@ -95,4 +95,17 @@ public class IntervalProjectorTests
         Assert.Equal(Utc("02:26:10.666"), response.Occurrences[0].ProjectedStart);
         Assert.True(response.Occurrences.Count > 600);
     }
+
+    [Fact]
+    public void ADisabledTaskHasNoStartsFromAnyTrigger()
+    {
+        var daily = new TriggerInput("DailyTrigger", TimeSpan.FromHours(3).Ticks);
+        var task = ForecastBuilderTests.Task("a", Every15Minutes, daily, new TriggerInput("StartupTrigger"))
+            with
+        { LastExecution = EarlierRun, TriggersArmedAt = Saved, Enabled = false };
+        var response = new ForecastBuilder().Build([task], At("02:11:00"), TimeZoneInfo.Utc, default);
+        Assert.Empty(response.Occurrences);
+        Assert.All(response.Triggers, t => Assert.Equal(("disabled", "taskDisabled"), (t.ProjectionStatus, t.ReasonCode)));
+        Assert.False(response.Tasks.Single().Enabled);
+    }
 }
