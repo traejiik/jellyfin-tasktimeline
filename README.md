@@ -32,7 +32,7 @@ Download the ZIP from [Releases](https://github.com/traejiik/jellyfin-tasktimeli
 
 - **Day, Week and Agenda views** of the next seven days, grouped by category or ordered by start time.
 - **Forecasts** for daily and weekly triggers, and estimated starts (≈) for interval triggers, with event-based triggers listed apart.
-- **Overlaps** between tasks, estimated from each task's last run.
+- **Overlaps** between tasks that could get in each other's way, judged by their longest recent runs; short tasks that start together are listed quietly.
 - **Live progress** of running tasks, as Jellyfin reports it.
 - **Details** for each start: its overlaps, later starts this week, triggers and recent runs.
 - **Run now** from a task's details, or stop it while it runs.

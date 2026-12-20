@@ -305,7 +305,7 @@ export default function (view) {
             else heading.disabled = true;
             const count = plural(column.occurrences.length, 'start');
             heading.append(node('strong', '', name), node('span', 'tt-mono', column.containsNow ? `Today · ${count}` : count));
-            if (column.overlapPairCount) heading.append(node('span', 'tt-warn-text', plural(column.overlapPairCount, 'overlap')));
+            if (column.overlapCount) heading.append(node('span', 'tt-warn-text', plural(column.overlapCount, 'overlap')));
             head.append(heading);
         }
         host.append(head);
@@ -316,7 +316,7 @@ export default function (view) {
                 const heading = button('', 'collapse', group.label, 'tt-category');
                 heading.setAttribute('aria-expanded', String(!collapsed));
                 heading.append(node('span', '', collapsed ? '›' : '⌄'), node('strong', '', group.label || 'Uncategorized'), node('span', 'tt-mono', plural(group.tasks.length, 'task')));
-                if (group.overlapCount) heading.append(tag(plural(group.overlapCount, 'overlap pair'), 'tt-warn'));
+                if (group.overlapCount) heading.append(tag(plural(group.overlapCount, 'overlap'), 'tt-warn'));
                 host.append(heading);
                 if (collapsed) continue;
             }
@@ -412,16 +412,16 @@ export default function (view) {
         for (const d of days) {
             const pick = button('', 'pick-day', d.key, 'tt-day-pick');
             pick.setAttribute('aria-pressed', String(d.key === day.key));
-            pick.setAttribute('aria-label', `${longDate(d.start)}, ${plural(d.occurrences.length, 'projected start')}${d.overlapPairCount ? `, ${plural(d.overlapPairCount, 'overlap pair')}` : ''}`);
+            pick.setAttribute('aria-label', `${longDate(d.start)}, ${plural(d.occurrences.length, 'projected start')}${d.overlapCount ? `, ${plural(d.overlapCount, 'overlap')}` : ''}`);
             const top = node('span'); top.append(node('span', 'tt-muted', weekday(d.start)), document.createTextNode(` ${dayNumber(d.start)}`));
             pick.append(top, node('small', '', plural(d.occurrences.length, 'start')));
-            if (d.overlapPairCount) pick.append(hidden(node('span', 'tt-dot')));
+            if (d.overlapCount) pick.append(hidden(node('span', 'tt-dot')));
             picks.append(pick);
         }
         picker.append(step(-1, 'Previous day', 'm15 6-6 6 6 6'), picks, step(1, 'Next day', 'm9 6 6 6-6 6'));
         const head = q('[data-day-head]'), titles = node('div');
         const partial = day.from !== null ? ` · from ${clock(day.from)}` : day.until !== null ? ` · until ${clock(day.until)}` : '';
-        titles.append(node('h2', '', longDate(day.start)), node('p', 'tt-muted tt-small', `${plural(day.occurrences.length, 'projected start')} · ${plural(day.overlapPairCount, 'overlap pair')}${partial}`));
+        titles.append(node('h2', '', longDate(day.start)), node('p', 'tt-muted tt-small', `${plural(day.occurrences.length, 'projected start')} · ${plural(day.overlapCount, 'overlap')}${partial}`));
         head.replaceChildren(titles);
         const unknown = q('[data-day-unknown]'); unknown.replaceChildren();
         unknown.hidden = !model.offCalendar.length;
@@ -508,7 +508,7 @@ export default function (view) {
             const partial = day.from !== null ? `, from ${clock(day.from)}` : day.until !== null ? ` · until ${clock(day.until)}` : '';
             inner.append(node('strong', '', weekday(day.start, 'long')), node('span', '', `${shortDate(day.start)}${day.containsNow ? ' · today' : ''}${partial}`),
                 node('span', 'tt-mono', `${plural(list.length, 'start')}${list.length !== day.occurrences.length ? ` of ${day.occurrences.length}` : ''}`));
-            if (day.overlapPairCount) inner.append(node('span', 'tt-warn-text', plural(day.overlapPairCount, 'overlap pair')));
+            if (day.overlapCount) inner.append(node('span', 'tt-warn-text', plural(day.overlapCount, 'overlap')));
             when.append(inner);
             const entries = node('div', 'tt-agenda-entries');
             if (day.containsNow) {
@@ -633,7 +633,7 @@ export default function (view) {
             end.append(node('span', 'tt-label', 'Estimated end'), node('strong', '', endText(o)), node('span', 'tt-caption', 'Based on last run'));
             when.append(start, end); host.append(when, commandControl(task));
             const overlaps = detailSection('Overlapping tasks');
-            if (!o.overlaps.length) overlaps.append(node('p', 'tt-muted tt-small', 'No other task is projected to run at the same time.'));
+            if (!o.overlaps.length && !o.alongside.length) overlaps.append(node('p', 'tt-muted tt-small', 'No other task is projected to run at the same time.'));
             for (const pair of o.overlaps) {
                 const partnerId = pair.firstOccurrenceId === o.occurrenceId ? pair.secondOccurrenceId : pair.firstOccurrenceId;
                 const partner = state.model.occurrences.find(x => x.occurrenceId === partnerId);
@@ -644,6 +644,14 @@ export default function (view) {
                 words.append(pick, node('span', 'tt-muted tt-small', `${pair.kind === 'sameStart' ? 'Same start' : 'Runs at the same time'}${partner.task.category !== task.category ? ` · ${partner.task.category}` : ''}`));
                 entry.append(words, node('span', 'tt-mono tt-small', partner.end !== null && partner.end > partner.start ? `${clock(partner.start)}–${clock(partner.end)}` : clock(partner.start)));
                 overlaps.append(entry);
+            }
+            // Starts that coincide with short tasks: not a warning, but worth seeing when spreading tasks out.
+            if (o.alongside.length) {
+                const names = o.alongside.map(x => x.task.name), shown = names.slice(0, 4);
+                const list = names.length > shown.length ? `${shown.join(', ')} and ${names.length - shown.length} more` : shown.join(', ');
+                const note = node('p', 'tt-alongside tt-small');
+                note.append(node('span', '', `Starts at the same time as ${list}.`), node('span', 'tt-time-limit', 'Not flagged: at least one task in each pair has only taken under a minute recently.'));
+                overlaps.append(note);
             }
             host.append(overlaps);
             const later = detailSection('Later this week'), next = task.occurrences.filter(x => x.start > o.start).slice(0, 4);
@@ -693,8 +701,8 @@ export default function (view) {
         q('[data-body]').hidden = false; q('[data-summary]').hidden = false;
         message(); syncTheme();
         q('[data-zone-warning]').hidden = !model.axis.warning; setText('[data-zone-warning]', model.axis.warning || '');
-        setText('[data-overlap-count]', model.overlapPairCount);
-        setText('[data-overlap-note]', `${model.pairs.filter(p => p.kind === 'sameStart').length} same-start · ${model.pairs.filter(p => p.kind !== 'sameStart').length} duration pairs`);
+        setText('[data-overlap-count]', model.overlapCount);
+        setText('[data-overlap-note]', model.sharedStartCount ? `Tasks that could run long · ${plural(model.sharedStartCount, 'shared start')} of short tasks not flagged` : 'Tasks that could run long');
         setText('[data-off-count]', model.offCalendarSourceCount);
         renderOffCalendar(); renderDetail(); renderRunning(); tick();
         if (state.view === 'day') renderDay(); else if (state.view === 'agenda') renderAgenda(); else renderWeek();

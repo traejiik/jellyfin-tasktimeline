@@ -137,6 +137,30 @@ function offCalendarGroups(offCalendar, noTriggerTasks) {
     return groups.filter(group => group.items.length > 0);
 }
 
+// Short repeated tasks usually finish in a second and only sometimes run long, so judge a task by its longest
+// recent run: an overlap is worth a warning only when both tasks could take at least this long.
+export const CONTENTION_MS = 60000;
+
+export function longestRun(task) {
+    const durations = (task?.recentRuns ?? []).map(run => run.durationMs).filter(ms => Number.isFinite(ms) && ms >= 0);
+    return durations.length ? Math.max(...durations) : null;
+}
+
+// A task with no recorded run could take any time.
+export function couldContend(task) {
+    const longest = longestRun(task);
+    return longest === null || longest >= CONTENTION_MS;
+}
+
+// Starts joined by overlaps count once: ten tasks starting together are one overlap, not 45 pairs.
+export function countOverlapGroups(pairs) {
+    const parent = new Map();
+    const find = id => { while (parent.get(id) !== id) { parent.set(id, parent.get(parent.get(id))); id = parent.get(id); } return id; };
+    for (const p of pairs) for (const id of [p.firstOccurrenceId, p.secondOccurrenceId]) if (!parent.has(id)) parent.set(id, id);
+    for (const p of pairs) parent.set(find(p.firstOccurrenceId), find(p.secondOccurrenceId));
+    return new Set([...parent.keys()].map(find)).size;
+}
+
 export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId, groupBy = 'category', observedTasks = new Map() } = {}) {
     const axis = buildDayAxis(forecast.rangeStart, forecast.rangeEnd, forecast.serverTimeZone);
     const tasks = forecast.tasks.map(task => {
@@ -150,18 +174,27 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
     });
     const taskMap = new Map(tasks.map(t => [t.taskId, t]));
     const occurrences = forecast.occurrences.map(o => ({ ...o, start: Date.parse(o.projectedStart), end: o.estimatedEnd ? Date.parse(o.estimatedEnd) : null,
-        task: taskMap.get(o.taskId), overlaps: forecast.overlaps.filter(p => p.firstOccurrenceId === o.occurrenceId || p.secondOccurrenceId === o.occurrenceId) }));
+        task: taskMap.get(o.taskId) }));
     const occurrenceMap = new Map(occurrences.map(o => [o.occurrenceId, o]));
-    for (const o of occurrences) o.partners = o.overlaps.map(p => occurrenceMap.get(p.firstOccurrenceId === o.occurrenceId ? p.secondOccurrenceId : p.firstOccurrenceId)).filter(Boolean);
-    const pairs = forecast.overlaps.map(p => ({ ...p, first: occurrenceMap.get(p.firstOccurrenceId), second: occurrenceMap.get(p.secondOccurrenceId) }));
+    const allPairs = forecast.overlaps.map(p => ({ ...p, first: occurrenceMap.get(p.firstOccurrenceId), second: occurrenceMap.get(p.secondOccurrenceId) }));
+    // Warnings cover only pairs that could contend; the rest stay visible as starts that merely coincide.
+    const pairs = allPairs.filter(p => couldContend(p.first?.task) && couldContend(p.second?.task));
+    const quietPairs = allPairs.filter(p => !pairs.includes(p));
+    const partnerOf = (o, p) => occurrenceMap.get(p.firstOccurrenceId === o.occurrenceId ? p.secondOccurrenceId : p.firstOccurrenceId);
+    const involves = o => p => p.firstOccurrenceId === o.occurrenceId || p.secondOccurrenceId === o.occurrenceId;
+    for (const o of occurrences) {
+        o.overlaps = pairs.filter(involves(o));
+        o.partners = o.overlaps.map(p => partnerOf(o, p)).filter(Boolean);
+        o.alongside = [...new Set(quietPairs.filter(involves(o)).map(p => partnerOf(o, p)).filter(Boolean))];
+    }
     for (const task of tasks) {
         task.occurrences = occurrences.filter(o => o.taskId === task.taskId).sort((a, b) => a.start - b.start);
         task.overlaps = pairs.filter(p => p.first?.taskId === task.taskId || p.second?.taskId === task.taskId);
     }
     const compare = (a, b) => (a.occurrences[0]?.start ?? Infinity) - (b.occurrences[0]?.start ?? Infinity) || a.name.localeCompare(b.name);
     const groups = groupBy === 'category'
-        ? [...new Set(tasks.map(t => t.category))].sort((a, b) => a.localeCompare(b)).map(label => ({ label, tasks: tasks.filter(t => t.category === label).sort(compare), overlapCount: pairs.filter(p => p.first?.task.category === label || p.second?.task.category === label).length }))
-        : [{ label: null, tasks: [...tasks].sort(compare), overlapCount: pairs.length }];
+        ? [...new Set(tasks.map(t => t.category))].sort((a, b) => a.localeCompare(b)).map(label => ({ label, tasks: tasks.filter(t => t.category === label).sort(compare), overlapCount: countOverlapGroups(pairs.filter(p => p.first?.task.category === label || p.second?.task.category === label)) }))
+        : [{ label: null, tasks: [...tasks].sort(compare), overlapCount: countOverlapGroups(pairs) }];
     const nextStart = occurrences.filter(o => o.start >= now).sort((a, b) => a.start - b.start)[0] ?? null;
     const offCalendar = forecast.triggers.filter(s => !isDated(s)).map(s => ({ ...s, task: taskMap.get(s.taskId), ...explainSource(s) }));
     const noTriggerTasks = tasks.filter(t => t.sources.length === 0);
@@ -169,7 +202,7 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
         running: tasks.filter(t => t.state === 'Running'), nextStart, nextStarts: nextStart ? occurrences.filter(o => o.start === nextStart.start) : [],
         offCalendar, offCalendarGroups: offCalendarGroups(offCalendar, noTriggerTasks),
         offCalendarSourceCount: forecast.triggers.filter(s => !isDated(s)).length,
-        noTriggerTasks, overlapPairCount: pairs.length, now };
+        noTriggerTasks, overlapCount: countOverlapGroups(pairs), sharedStartCount: countOverlapGroups(quietPairs), now };
 }
 
 const byStart = (a, b) => a.start - b.start || a.occurrenceId.localeCompare(b.occurrenceId);
@@ -181,7 +214,7 @@ export function summarizeDays(model) {
         const list = occurrences.filter(o => o.start >= day.start && o.start < day.end).sort(byStart);
         const ids = new Set(list.map(o => o.occurrenceId));
         return { key: day.key, start: day.start, end: day.end, occurrences: list,
-            overlapPairCount: pairs.filter(p => ids.has(p.firstOccurrenceId) || ids.has(p.secondOccurrenceId)).length,
+            overlapCount: countOverlapGroups(pairs.filter(p => ids.has(p.firstOccurrenceId) || ids.has(p.secondOccurrenceId))),
             from: inside(axis.rangeStart) ? axis.rangeStart : null, until: inside(axis.rangeEnd) ? axis.rangeEnd : null,
             containsNow: now >= day.start && now < day.end };
     });
@@ -190,7 +223,7 @@ export function summarizeDays(model) {
 // Week view columns, Monday (0) to Sunday (6). The forecast covers seven days from now, so today's
 // weekday also holds next week's starts before now; a column lists its starts by time of day.
 export function weekColumns(days) {
-    const columns = Array.from({ length: 7 }, (_, weekday) => ({ weekday, days: [], occurrences: [], overlapPairCount: 0, containsNow: false, openKey: null }));
+    const columns = Array.from({ length: 7 }, (_, weekday) => ({ weekday, days: [], occurrences: [], overlapCount: 0, containsNow: false, openKey: null }));
     const timeOfDay = new Map();
     for (const day of days) {
         const [year, month, date] = day.key.split('-').map(Number);
@@ -201,7 +234,7 @@ export function weekColumns(days) {
     }
     for (const column of columns) {
         column.occurrences.sort((a, b) => timeOfDay.get(a) - timeOfDay.get(b) || byStart(a, b));
-        column.overlapPairCount = new Set(column.occurrences.flatMap(o => o.overlaps)).size;
+        column.overlapCount = countOverlapGroups([...new Set(column.occurrences.flatMap(o => o.overlaps))]);
         column.openKey = (column.days.find(d => d.occurrences.length) ?? column.days[0])?.key ?? null;
     }
     return columns;
