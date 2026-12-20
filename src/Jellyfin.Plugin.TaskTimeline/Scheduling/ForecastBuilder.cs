@@ -18,9 +18,10 @@ public sealed class ForecastBuilder
         {
             cancellationToken.ThrowIfCancellationRequested();
             var execution = LastExecution(task.LastExecution);
+            var load = TaskLoad.From(task.Stats ?? KnownStats(task, now.UtcDateTime), task.Key, now.UtcDateTime);
             var progress = task.State == "Running" && task.ProgressPercentage is { } value && double.IsFinite(value) && value is >= 0 and <= 100
                 ? (double?)value : null;
-            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution)));
+            tasks.Add(new(task.TaskId, task.Name, task.Category, task.State, progress, execution, RecentRuns(task, execution), load));
             for (var i = 0; i < task.Triggers.Count; i++)
             {
                 var trigger = task.Triggers[i];
@@ -34,9 +35,8 @@ public sealed class ForecastBuilder
                 foreach (var start in projection.Starts)
                 {
                     var duration = execution?.DurationMs;
-                    DateTime? estimatedEnd = duration is { } ms && ms <= (DateTime.MaxValue.Ticks - start.Ticks) / TimeSpan.TicksPerMillisecond
-                        ? start.AddTicks(ms * TimeSpan.TicksPerMillisecond) : null;
-                    occurrences.Add(new($"o{occurrences.Count}", task.TaskId, sourceId, start, interval ? "intervalTimer" : "calendarRule", duration, estimatedEnd));
+                    occurrences.Add(new($"o{occurrences.Count}", task.TaskId, sourceId, start, interval ? "intervalTimer" : "calendarRule",
+                        duration, EndAfter(start, duration), EndAfter(start, Longest(duration, load.LongestMs))));
                 }
             }
         }
@@ -45,6 +45,18 @@ public sealed class ForecastBuilder
         var zoneId = !zone.HasIanaId && TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var ianaId) ? ianaId : zone.Id;
         return new(now.UtcDateTime, now.UtcDateTime, end.UtcDateTime, zoneId, tasks, triggers, ordered, OverlapDetector.Find(ordered, cancellationToken));
     }
+
+    private static DateTime? EndAfter(DateTime start, long? durationMs) =>
+        durationMs is { } ms && ms <= (DateTime.MaxValue.Ticks - start.Ticks) / TimeSpan.TicksPerMillisecond
+            ? start.AddTicks(ms * TimeSpan.TicksPerMillisecond) : null;
+
+    private static long? Longest(long? last, long? longest) => last is null ? longest : longest is null ? last : Math.Max(last.Value, longest.Value);
+
+    // Without recorded lengths, such as before the first save, the runs at hand still count.
+    private static RunStats KnownStats(TaskInput task, DateTime now) => KnownRuns(task).DistinctBy(run => run.StartedAt)
+        .Select(run => (run.Outcome, Duration: LastExecution(run)?.DurationMs))
+        .Where(run => run.Duration is { } ms && RunStats.Counts(run.Outcome, ms))
+        .Aggregate(RunStats.Empty(now), (stats, run) => stats.Add(run.Duration!.Value));
 
     private static ExecutionInput[] KnownRuns(TaskInput task) =>
         (task.RecentRuns ?? []).Concat(task.LastExecution is null ? [] : [task.LastExecution]).ToArray();

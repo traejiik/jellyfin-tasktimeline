@@ -4,8 +4,8 @@ export function forecastFixture() {
     return {
         generatedAt: at('10:00'), rangeStart: at('10:00'), rangeEnd: '2026-11-17T10:00:00Z', serverTimeZone: 'Etc/UTC',
         tasks: [
-            { taskId: 'a', name: 'Task A', category: 'Library', state: 'Idle', progressPercentage: null, lastExecution: { startedAt: at('08:00'), endedAt: at('08:10'), outcome: 'Completed', durationMs: 600000 } },
-            { taskId: 'b', name: 'Task B', category: 'Maintenance', state: 'Idle', progressPercentage: null, lastExecution: null },
+            { taskId: 'a', name: 'Task A', category: 'Library', state: 'Idle', progressPercentage: null, lastExecution: { startedAt: at('08:00'), endedAt: at('08:10'), outcome: 'Completed', durationMs: 600000 }, load: { weight: 'heavy', runs: 1, longRuns: 1, usualMs: 600000, longestMs: 600000 } },
+            { taskId: 'b', name: 'Task B', category: 'Maintenance', state: 'Idle', progressPercentage: null, lastExecution: null, load: { weight: 'likely', runs: 0, longRuns: 0, usualMs: null, longestMs: null } },
             { taskId: 'c', name: 'Task C', category: 'Application', state: 'Idle', progressPercentage: null, lastExecution: null }
         ],
         triggers: [

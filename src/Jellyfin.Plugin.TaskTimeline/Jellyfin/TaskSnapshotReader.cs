@@ -19,7 +19,7 @@ public sealed class TaskSnapshotReader(ITaskManager taskManager, IRunHistory his
         {
             cancellationToken.ThrowIfCancellationRequested();
             var info = ScheduledTaskHelpers.GetTaskInfo(worker);
-            tasks.Add(Map(info, history.Recent(info.Id)) with { TriggersArmedAt = ArmedAt(info.Id) });
+            tasks.Add(Map(info, history.Recent(info.Id)) with { TriggersArmedAt = ArmedAt(info.Id), Key = info.Key, Stats = history.Stats(info.Id) });
         }
 
         return tasks;

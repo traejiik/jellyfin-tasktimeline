@@ -4,6 +4,12 @@ namespace Jellyfin.Plugin.TaskTimeline.Scheduling;
 
 public static class OverlapDetector
 {
+    /// <summary>
+    /// Starts this close are the same start. Interval estimates follow each task's own last run, so tasks
+    /// whose timers fire together are milliseconds apart.
+    /// </summary>
+    public static readonly TimeSpan SameStart = TimeSpan.FromMinutes(1);
+
     public static IReadOnlyList<ForecastOverlap> Find(IReadOnlyList<ForecastOccurrence> occurrences, CancellationToken cancellationToken)
     {
         var overlaps = new List<ForecastOverlap>();
@@ -20,13 +26,14 @@ public static class OverlapDetector
                     continue;
                 }
 
-                if (first.ProjectedStart == second.ProjectedStart)
+                if ((first.ProjectedStart - second.ProjectedStart).Duration() < SameStart)
                 {
                     overlaps.Add(new(first.OccurrenceId, second.OccurrenceId, "sameStart", null, null));
                     continue;
                 }
 
-                if (first.EstimatedEnd is not { } firstEnd || second.EstimatedEnd is not { } secondEnd
+                // The last run may have had nothing to do, so a start can occupy as long as the task has taken lately.
+                if ((first.PossibleEnd ?? first.EstimatedEnd) is not { } firstEnd || (second.PossibleEnd ?? second.EstimatedEnd) is not { } secondEnd
                     || firstEnd <= first.ProjectedStart || secondEnd <= second.ProjectedStart)
                 {
                     continue;
