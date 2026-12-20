@@ -111,6 +111,9 @@
 .tt-detail dd{margin:0;font-family:ui-monospace,monospace;font-size:.75rem}
 .tt-detail-section>.tt-eyebrow{padding-bottom:8px;border-bottom:1px solid var(--tt-line)}
 .tt-detail-entry{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.tt-alongside{display:flex;flex-direction:column;gap:4px;margin:0;color:var(--tt-muted)}
+.tt-partner>.tt-mono{display:block;flex:none;white-space:nowrap}
+.tt-alongside>.tt-time-limit,.tt-detail-section>.tt-time-limit{margin-top:0}
 .tt-time-limit{margin-top:-5px;font-size:.72rem;font-weight:400;color:var(--tt-muted)}
 .tt-detail-entry+.tt-detail-entry{border-top:1px solid var(--tt-line);padding-top:10px}
 .tt-caution{display:flex;gap:8px;align-items:flex-start;color:color-mix(in srgb,var(--tt-warn) 75%,currentColor)}
@@ -225,6 +228,9 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .tt-warn-text{font:.68rem ui-monospace,monospace;color:color-mix(in srgb,var(--tt-warn) 70%,currentColor)}
 .tt-chip{display:inline-flex;align-items:stretch;min-height:32px;padding:0;border:1px solid color-mix(in srgb,var(--tt-accent) 40%,transparent);border-radius:var(--tjk-radius-sm);background:color-mix(in srgb,var(--tt-accent) 16%,transparent);overflow:hidden;font:500 .75rem/1 ui-monospace,monospace;white-space:nowrap}
 .tt-chip>span{display:flex;align-items:center;padding:0 8px}
+.tt-estimated{border-style:dashed}
+.tt-chip-more{align-items:center;padding:0 8px;background:transparent;color:var(--tt-muted)}
+.tt-key-estimated{border:1px dashed color-mix(in srgb,var(--tt-accent) 60%,transparent);background:color-mix(in srgb,var(--tt-accent) 16%,transparent)}
 .tt-chip-hot{border-color:color-mix(in srgb,var(--tt-warn) 55%,transparent);background:color-mix(in srgb,var(--tt-warn) 18%,transparent)}
 .tt-mark{background:var(--tt-warn);color:#101010;font-weight:700}
 .tt-chip>.tt-mark{padding:0 7px}
@@ -410,6 +416,7 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 <div class="tt-day-body" data-day-content></div>
 <section class="tt-legend" aria-labelledby="tt-legend-day"><h3 id="tt-legend-day" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a block to see its details.</p><div class="tt-legend-keys">
 <span><i class="tt-swatch tt-key-start" aria-hidden="true"></i>Projected start; height is the last recorded run</span>
+<span><i class="tt-swatch tt-key-estimated" aria-hidden="true"></i>Interval start, estimated from Jellyfin's timer</span>
 <span><i class="tt-swatch tt-key-hot" aria-hidden="true"></i>Overlaps another task</span>
 <span><i class="tt-swatch tt-key-quiet" aria-hidden="true"></i>Quiet hours, folded</span>
 <span><i class="tt-swatch tt-key-outside" aria-hidden="true"></i>Outside the forecast range</span>
@@ -420,6 +427,7 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 <div class="tt-scroll" data-week tabindex="0" aria-label="Week schedule, scrollable"><div class="tt-week-content" data-week-content></div></div>
 <section class="tt-legend" aria-labelledby="tt-legend-week"><h3 id="tt-legend-week" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a day heading to open Day view.</p><div class="tt-legend-keys">
 <span><i class="tt-chip" aria-hidden="true"><span>03:00</span></i>Projected start, server time</span>
+<span><i class="tt-chip tt-estimated" aria-hidden="true"><span>≈03:00</span></i>Interval start, estimated</span>
 <span><i class="tt-chip tt-chip-hot" aria-hidden="true"><span class="tt-mark">!</span><span>03:00</span></i>Overlaps another task</span>
 <span><i class="tt-none" aria-hidden="true">–</i>No start that day</span>
 <span><i class="tt-swatch tt-today" aria-hidden="true"></i>Today, with next week's starts before now</span>
@@ -430,6 +438,7 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 <section class="tt-legend" aria-labelledby="tt-legend-agenda"><h3 id="tt-legend-agenda" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a row to see its details.</p><div class="tt-legend-keys">
 <span><i class="tt-count-chip" aria-hidden="true"><span class="tt-mark">!</span><span>3</span></i>Runs at the same time as this many tasks; select it to highlight them</span>
 <span><i class="tt-none" aria-hidden="true">–</i>No overlap</span>
+<span>≈ marks an interval start estimated from Jellyfin's timer.</span>
 <span>Last run is the most recent recorded duration, not an average.</span>
 </div></section>
 </div></div></section>

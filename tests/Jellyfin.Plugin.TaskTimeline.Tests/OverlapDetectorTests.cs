@@ -43,6 +43,13 @@ public class OverlapDetectorTests
         Assert.Empty(OverlapDetector.Find([Occurrence("a", 0, duration), Occurrence("b", 2, 10)], default));
     }
 
+    [Fact]
+    public void StartsMillisecondsApartAreTheSameStart()
+    {
+        var late = Occurrence("b", 0, null) with { ProjectedStart = At(0).AddMilliseconds(24) };
+        Assert.Equal("sameStart", Assert.Single(OverlapDetector.Find([Occurrence("a", 0, null), late], default)).Kind);
+    }
+
     private static DateTime At(int minutes) => new DateTime(2026, 10, 28, 2, 0, 0, DateTimeKind.Utc).AddMinutes(minutes);
 
     private static ForecastOccurrence Occurrence(string task, int minutes, int? duration) => new(

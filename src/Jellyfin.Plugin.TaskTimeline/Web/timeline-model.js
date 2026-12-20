@@ -62,12 +62,15 @@ export function timeLimitText(ms) {
 }
 
 // Only sources the calendar cannot place need a caution; projected and event-based triggers speak for themselves.
-export function needsCaution(source) { return !['projected', 'eventBased'].includes(source.projectionStatus); }
+export function needsCaution(source) { return !['projected', 'estimated', 'eventBased'].includes(source.projectionStatus); }
+
+// Calendar rules are projected; interval timers are estimated from when Jellyfin armed them. Both have dated starts.
+export function isDated(source) { return source.projectionStatus === 'projected' || source.projectionStatus === 'estimated'; }
 
 export function explainSource(source) {
-    const labels = { projected: 'Projected', timingUnknown: 'Timing unknown', eventBased: 'Event-based', unsupported: 'Unsupported rule' };
+    const labels = { projected: 'Projected', estimated: 'Estimated', timingUnknown: 'Timing unknown', eventBased: 'Event-based', unsupported: 'Unsupported rule' };
     const reasons = {
-        intervalAnchorUnavailable: 'Jellyfin does not expose the interval timer anchor, so its next start is unknown.',
+        intervalAnchorUnavailable: 'Task Timeline has not seen when Jellyfin armed this timer, so its next start can’t be estimated. It will after Jellyfin restarts or this task’s triggers are saved.',
         startupEvent: 'Runs when Jellyfin starts. There is no future timestamp to show.',
         invalidIntervalRule: 'The interval configuration cannot be interpreted safely.',
         unknownTriggerType: 'This trigger type is not supported for prediction.',
@@ -121,7 +124,7 @@ export function timelineNotice(forecastStatus, liveStatus, hasForecast) {
 
 function offCalendarGroups(offCalendar, noTriggerTasks) {
     const definitions = [
-        ['timingUnknown', 'Timing unknown', 'Jellyfin does not expose these interval timers’ anchors, so their next start cannot be determined.'],
+        ['timingUnknown', 'Timing unknown', 'Task Timeline has not seen when Jellyfin armed these interval timers, so their next start cannot be estimated yet.'],
         ['eventBased', 'Event-based', 'These sources run on events such as server startup. There is no known future timestamp to show.'],
         ['unsupported', 'Unsupported', 'These rules cannot be projected safely. Select a task for its specific limitation, including clock changes or unsupported trigger types.']
     ];
@@ -130,6 +133,51 @@ function offCalendarGroups(offCalendar, noTriggerTasks) {
     groups.push({ id: 'noTriggers', label: 'No triggers', unit: 'tasks', description: 'These tasks have no configured triggers. They are counted separately from undated trigger sources.',
         items: noTriggerTasks.map(task => ({ taskId: task.taskId, task, summary: 'No configured triggers' })) });
     return groups.filter(group => group.items.length > 0);
+}
+
+// The server judges how long a task can take from 90 days of runs: a quick last run may only have had nothing to do.
+// An overlap is worth a warning when both tasks can run long.
+export function canRunLong(task) { return ['sometimes', 'heavy', 'likely'].includes(task?.load?.weight); }
+
+export function describeLoad(load) {
+    const usual = formatDuration(load?.usualMs), longest = formatDuration(load?.longestMs);
+    const runs = count => `${count} ${count === 1 ? 'run' : 'runs'}`;
+    switch (load?.weight) {
+        case 'light': return `Always quick: ${longest} at most in ${runs(load.runs)}`;
+        case 'sometimes': return `Usually ${usual}, up to ${longest} · over a minute in ${load.longRuns} of ${runs(load.runs)}`;
+        case 'heavy': return load.runs === 1 ? `Took ${longest} in its only recorded run` : `Usually ${usual}, up to ${longest}`;
+        case 'likely': return 'Can run long when there is something new to process';
+        default: return 'Not enough history yet to tell whether it can run long';
+    }
+}
+
+// The same judgement in a few words, for an overlapping task's card.
+export function shortLoad(load) {
+    if (load?.weight === 'sometimes') return `up to ${formatDuration(load.longestMs)}`;
+    return load?.weight === 'heavy' ? `usually ${formatDuration(load.usualMs)}` : 'can run long';
+}
+
+// Why starts shared with other tasks are not flagged.
+export function quietReason(task, others) {
+    const weight = task.load?.weight;
+    if (weight === 'light') return 'Not flagged: this task is always quick.';
+    if (!canRunLong(task)) return 'Not flagged: not enough history yet to tell whether this task can run long.';
+    const unknown = others.filter(other => other.load?.weight !== 'light').map(other => other.name);
+    if (!unknown.length) return 'Not flagged: the others are always quick.';
+    return `Not flagged: not enough history yet for ${unknown.length === others.length ? 'them' : listNames(unknown)}.`;
+}
+
+export function listNames(names, limit = 4) {
+    return names.length > limit ? `${names.slice(0, limit).join(', ')} and ${names.length - limit} more` : names.join(', ');
+}
+
+// Starts joined by overlaps count once: ten tasks starting together are one overlap, not 45 pairs.
+export function countOverlapGroups(pairs) {
+    const parent = new Map();
+    const find = id => { while (parent.get(id) !== id) { parent.set(id, parent.get(parent.get(id))); id = parent.get(id); } return id; };
+    for (const p of pairs) for (const id of [p.firstOccurrenceId, p.secondOccurrenceId]) if (!parent.has(id)) parent.set(id, id);
+    for (const p of pairs) parent.set(find(p.firstOccurrenceId), find(p.secondOccurrenceId));
+    return new Set([...parent.keys()].map(find)).size;
 }
 
 export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId, groupBy = 'category', observedTasks = new Map() } = {}) {
@@ -145,26 +193,35 @@ export function buildTimelineModel(forecast, { now = Date.now(), selectedTaskId,
     });
     const taskMap = new Map(tasks.map(t => [t.taskId, t]));
     const occurrences = forecast.occurrences.map(o => ({ ...o, start: Date.parse(o.projectedStart), end: o.estimatedEnd ? Date.parse(o.estimatedEnd) : null,
-        task: taskMap.get(o.taskId), overlaps: forecast.overlaps.filter(p => p.firstOccurrenceId === o.occurrenceId || p.secondOccurrenceId === o.occurrenceId) }));
+        task: taskMap.get(o.taskId) }));
     const occurrenceMap = new Map(occurrences.map(o => [o.occurrenceId, o]));
-    for (const o of occurrences) o.partners = o.overlaps.map(p => occurrenceMap.get(p.firstOccurrenceId === o.occurrenceId ? p.secondOccurrenceId : p.firstOccurrenceId)).filter(Boolean);
-    const pairs = forecast.overlaps.map(p => ({ ...p, first: occurrenceMap.get(p.firstOccurrenceId), second: occurrenceMap.get(p.secondOccurrenceId) }));
+    const allPairs = forecast.overlaps.map(p => ({ ...p, first: occurrenceMap.get(p.firstOccurrenceId), second: occurrenceMap.get(p.secondOccurrenceId) }));
+    // Warnings cover only tasks that can both run long; other shared starts stay visible as starts that merely coincide.
+    const pairs = allPairs.filter(p => canRunLong(p.first?.task) && canRunLong(p.second?.task));
+    const flagged = new Set(pairs), quietPairs = allPairs.filter(p => p.kind === 'sameStart' && !flagged.has(p));
+    const partnerOf = (o, p) => occurrenceMap.get(p.firstOccurrenceId === o.occurrenceId ? p.secondOccurrenceId : p.firstOccurrenceId);
+    const involves = o => p => p.firstOccurrenceId === o.occurrenceId || p.secondOccurrenceId === o.occurrenceId;
+    for (const o of occurrences) {
+        o.overlaps = pairs.filter(involves(o));
+        o.partners = o.overlaps.map(p => partnerOf(o, p)).filter(Boolean);
+        o.alongside = [...new Set(quietPairs.filter(involves(o)).map(p => partnerOf(o, p)).filter(Boolean))];
+    }
     for (const task of tasks) {
         task.occurrences = occurrences.filter(o => o.taskId === task.taskId).sort((a, b) => a.start - b.start);
         task.overlaps = pairs.filter(p => p.first?.taskId === task.taskId || p.second?.taskId === task.taskId);
     }
     const compare = (a, b) => (a.occurrences[0]?.start ?? Infinity) - (b.occurrences[0]?.start ?? Infinity) || a.name.localeCompare(b.name);
     const groups = groupBy === 'category'
-        ? [...new Set(tasks.map(t => t.category))].sort((a, b) => a.localeCompare(b)).map(label => ({ label, tasks: tasks.filter(t => t.category === label).sort(compare), overlapCount: pairs.filter(p => p.first?.task.category === label || p.second?.task.category === label).length }))
-        : [{ label: null, tasks: [...tasks].sort(compare), overlapCount: pairs.length }];
+        ? [...new Set(tasks.map(t => t.category))].sort((a, b) => a.localeCompare(b)).map(label => ({ label, tasks: tasks.filter(t => t.category === label).sort(compare), overlapCount: countOverlapGroups(pairs.filter(p => p.first?.task.category === label || p.second?.task.category === label)) }))
+        : [{ label: null, tasks: [...tasks].sort(compare), overlapCount: countOverlapGroups(pairs) }];
     const nextStart = occurrences.filter(o => o.start >= now).sort((a, b) => a.start - b.start)[0] ?? null;
-    const offCalendar = forecast.triggers.filter(s => s.projectionStatus !== 'projected').map(s => ({ ...s, task: taskMap.get(s.taskId), ...explainSource(s) }));
+    const offCalendar = forecast.triggers.filter(s => !isDated(s)).map(s => ({ ...s, task: taskMap.get(s.taskId), ...explainSource(s) }));
     const noTriggerTasks = tasks.filter(t => t.sources.length === 0);
     return { axis, tasks, occurrences, pairs, groups, selectedTaskId: taskMap.has(selectedTaskId) ? selectedTaskId : tasks[0]?.taskId ?? null,
         running: tasks.filter(t => t.state === 'Running'), nextStart, nextStarts: nextStart ? occurrences.filter(o => o.start === nextStart.start) : [],
         offCalendar, offCalendarGroups: offCalendarGroups(offCalendar, noTriggerTasks),
-        offCalendarSourceCount: forecast.triggers.filter(s => s.projectionStatus !== 'projected').length,
-        noTriggerTasks, overlapPairCount: pairs.length, now };
+        offCalendarSourceCount: forecast.triggers.filter(s => !isDated(s)).length,
+        noTriggerTasks, overlapCount: countOverlapGroups(pairs), sharedStartCount: countOverlapGroups(quietPairs), now };
 }
 
 const byStart = (a, b) => a.start - b.start || a.occurrenceId.localeCompare(b.occurrenceId);
@@ -176,7 +233,7 @@ export function summarizeDays(model) {
         const list = occurrences.filter(o => o.start >= day.start && o.start < day.end).sort(byStart);
         const ids = new Set(list.map(o => o.occurrenceId));
         return { key: day.key, start: day.start, end: day.end, occurrences: list,
-            overlapPairCount: pairs.filter(p => ids.has(p.firstOccurrenceId) || ids.has(p.secondOccurrenceId)).length,
+            overlapCount: countOverlapGroups(pairs.filter(p => ids.has(p.firstOccurrenceId) || ids.has(p.secondOccurrenceId))),
             from: inside(axis.rangeStart) ? axis.rangeStart : null, until: inside(axis.rangeEnd) ? axis.rangeEnd : null,
             containsNow: now >= day.start && now < day.end };
     });
@@ -185,7 +242,7 @@ export function summarizeDays(model) {
 // Week view columns, Monday (0) to Sunday (6). The forecast covers seven days from now, so today's
 // weekday also holds next week's starts before now; a column lists its starts by time of day.
 export function weekColumns(days) {
-    const columns = Array.from({ length: 7 }, (_, weekday) => ({ weekday, days: [], occurrences: [], overlapPairCount: 0, containsNow: false, openKey: null }));
+    const columns = Array.from({ length: 7 }, (_, weekday) => ({ weekday, days: [], occurrences: [], overlapCount: 0, containsNow: false, openKey: null }));
     const timeOfDay = new Map();
     for (const day of days) {
         const [year, month, date] = day.key.split('-').map(Number);
@@ -196,7 +253,7 @@ export function weekColumns(days) {
     }
     for (const column of columns) {
         column.occurrences.sort((a, b) => timeOfDay.get(a) - timeOfDay.get(b) || byStart(a, b));
-        column.overlapPairCount = new Set(column.occurrences.flatMap(o => o.overlaps)).size;
+        column.overlapCount = countOverlapGroups([...new Set(column.occurrences.flatMap(o => o.overlaps))]);
         column.openKey = (column.days.find(d => d.occurrences.length) ?? column.days[0])?.key ?? null;
     }
     return columns;

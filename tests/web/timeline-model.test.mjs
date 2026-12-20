@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError, describeRun, needsCaution, timeLimitText } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
+import { buildTimelineModel, buildDayAxis, formatDuration, explainSource, timelineNotice, forecastActivity, summarizeDays, defaultDayKey, resolveSelection, buildDayTimeline, filterOccurrences, highlightBlocks, highlightIds, weekColumns, runButton, runButtonLabel, taskCommandError, describeRun, needsCaution, timeLimitText, isDated, countOverlapGroups, canRunLong, describeLoad, shortLoad, quietReason, listNames } from '../../src/Jellyfin.Plugin.TaskTimeline/Web/timeline-model.js';
 import { forecastFixture } from './fixtures/forecast.mjs';
 
 test('axis covers partial UTC dates and excludes an exact midnight endpoint', () => {
@@ -27,7 +27,7 @@ test('unknown browser timezone IDs use explicit UTC fallback', () => {
 test('joins API pairs and counts mixed-task undated sources rather than tasks', () => {
     const model = buildTimelineModel(forecastFixture(), { now: Date.parse('2026-11-10T10:00:00Z'), selectedTaskId: 'removed', groupBy: 'category' });
     assert.equal(model.offCalendarSourceCount, 2);
-    assert.equal(model.overlapPairCount, 1);
+    assert.equal(model.overlapCount, 1);
     assert.equal(model.selectedTaskId, 'a');
     assert.equal(model.noTriggerTasks[0].taskId, 'c');
     assert.equal(model.groups.find(g => g.label === 'Library').overlapCount, 1);
@@ -69,7 +69,7 @@ test('zero-length and unknown bars never cause the browser to invent overlap pai
     fixture.occurrences[0].estimatedEnd = fixture.occurrences[0].projectedStart;
     fixture.occurrences[0].lastRecordedDurationMs = 0;
     const model = buildTimelineModel(fixture);
-    assert.equal(model.overlapPairCount, 0);
+    assert.equal(model.overlapCount, 0);
     assert.equal(model.occurrences[0].end, model.occurrences[0].start);
     assert.equal(model.occurrences[1].end, null);
 });
@@ -117,8 +117,8 @@ test('day summaries mark partial days, today and per-day pairs', () => {
     assert.equal(days[0].until, null);
     assert.equal(days.at(-1).until, Date.parse('2026-11-17T10:00:00Z'));
     assert.equal(days[0].occurrences.length, 2);
-    assert.equal(days[0].overlapPairCount, 1);
-    assert.equal(days[1].overlapPairCount, 0);
+    assert.equal(days[0].overlapCount, 1);
+    assert.equal(days[1].overlapCount, 0);
     assert.deepEqual(days.map(d => d.containsNow), [true, false, false, false, false, false, false, false]);
 });
 
@@ -132,7 +132,7 @@ test('week columns run Monday to Sunday and fold the repeated weekday into today
     assert.deepEqual(columns[1].days.map(d => d.key), ['2026-11-10', '2026-11-17']);
     assert.deepEqual(columns.map(c => c.containsNow), [false, true, false, false, false, false, false]);
     assert.deepEqual(columns[1].occurrences.map(o => o.occurrenceId), ['o2', 'o0', 'o1']);
-    assert.deepEqual(columns.map(c => c.overlapPairCount), [0, 1, 0, 0, 0, 0, 0]);
+    assert.deepEqual(columns.map(c => c.overlapCount), [0, 1, 0, 0, 0, 0, 0]);
     assert.equal(columns[1].openKey, '2026-11-10');
     assert.equal(columns[0].openKey, '2026-11-16');
     const late = buildTimelineModel(fixture, { now: Date.parse('2026-11-10T13:00:00Z') });
@@ -305,4 +305,75 @@ test('time limits read in hours, as Jellyfin shows them', () => {
     assert.equal(timeLimitText(9000000), 'Time limit: 2.5 hours');
     assert.equal(timeLimitText(null), '');
     assert.equal(timeLimitText(0), '');
+});
+
+test('estimated interval starts are dated, need no caution and stay off the undated list', () => {
+    assert.equal(isDated({ projectionStatus: 'estimated' }), true);
+    assert.equal(isDated({ projectionStatus: 'timingUnknown' }), false);
+    assert.equal(needsCaution({ projectionStatus: 'estimated' }), false);
+    assert.equal(explainSource({ projectionStatus: 'estimated', reasonCode: null }).label, 'Estimated');
+    const forecast = forecastFixture();
+    const interval = forecast.triggers.find(t => t.type === 'IntervalTrigger');
+    const before = buildTimelineModel(forecast, { now: 0 }).offCalendarSourceCount;
+    interval.projectionStatus = 'estimated'; interval.reasonCode = null;
+    const model = buildTimelineModel(forecast, { now: 0 });
+    assert.equal(model.offCalendarSourceCount, before - 1);
+    assert.ok(!model.offCalendar.some(s => s.sourceId === interval.sourceId));
+});
+
+test('starts joined by overlaps count once, however many pairs they make', () => {
+    const pair = (a, b) => ({ firstOccurrenceId: a, secondOccurrenceId: b });
+    const ten = Array.from({ length: 10 }, (_, i) => `o${i}`);
+    const allPairs = ten.flatMap((a, i) => ten.slice(i + 1).map(b => pair(a, b)));
+    assert.equal(allPairs.length, 45);
+    assert.equal(countOverlapGroups(allPairs), 1);
+    assert.equal(countOverlapGroups([pair('a', 'b'), pair('c', 'd')]), 2);
+    assert.equal(countOverlapGroups([]), 0);
+});
+
+test('a task can run long when its history or its kind of work says so, not its last run', () => {
+    for (const weight of ['sometimes', 'heavy', 'likely']) assert.equal(canRunLong({ load: { weight } }), true, weight);
+    for (const weight of ['light', 'unknown']) assert.equal(canRunLong({ load: { weight } }), false, weight);
+    assert.equal(canRunLong({}), false);
+});
+
+test('a task load reads as what it usually and at most takes', () => {
+    assert.equal(describeLoad({ weight: 'sometimes', runs: 60, longRuns: 3, usualMs: 1000, longestMs: 1440000 }), 'Usually 1 s, up to 24 min · over a minute in 3 of 60 runs');
+    assert.equal(describeLoad({ weight: 'light', runs: 30, longRuns: 0, usualMs: 900, longestMs: 3000 }), 'Always quick: 3 s at most in 30 runs');
+    assert.equal(describeLoad({ weight: 'heavy', runs: 9, longRuns: 9, usualMs: 1200000, longestMs: 2700000 }), 'Usually 20 min, up to 45 min');
+    assert.equal(describeLoad({ weight: 'heavy', runs: 1, longRuns: 1, usualMs: 600000, longestMs: 600000 }), 'Took 10 min in its only recorded run');
+    assert.match(describeLoad({ weight: 'likely', runs: 4 }), /something new to process/);
+    assert.match(describeLoad({ weight: 'unknown', runs: 1 }), /Not enough history/);
+    assert.match(describeLoad(undefined), /Not enough history/);
+    assert.equal(shortLoad({ weight: 'sometimes', longestMs: 1440000 }), 'up to 24 min');
+    assert.equal(shortLoad({ weight: 'heavy', usualMs: 1200000 }), 'usually 20 min');
+    assert.equal(shortLoad({ weight: 'likely' }), 'can run long');
+});
+
+test('shared starts that are not flagged say why', () => {
+    const task = (name, weight) => ({ name, load: { weight } });
+    assert.match(quietReason(task('A', 'light'), [task('B', 'heavy')]), /this task is always quick/);
+    assert.match(quietReason(task('A', 'unknown'), [task('B', 'light')]), /whether this task can run long/);
+    assert.match(quietReason(task('A', 'heavy'), [task('B', 'light')]), /the others are always quick/);
+    assert.equal(quietReason(task('A', 'heavy'), [task('B', 'light'), task('C', 'unknown')]), 'Not flagged: not enough history yet for C.');
+    assert.equal(quietReason(task('A', 'heavy'), [task('C', 'unknown')]), 'Not flagged: not enough history yet for them.');
+    assert.equal(listNames(['A', 'B', 'C', 'D', 'E', 'F']), 'A, B, C, D and 2 more');
+});
+
+test('a shared start is flagged only when both tasks can run long', () => {
+    const forecast = forecastFixture(), weigh = (a, b) => {
+        forecast.tasks[0].load = { weight: a }; forecast.tasks[1].load = { weight: b };
+        return buildTimelineModel(forecast, { now: 0 });
+    };
+    const quiet = weigh('heavy', 'light');
+    assert.equal(quiet.overlapCount, 0);
+    assert.equal(quiet.sharedStartCount, 1);
+    const shared = quiet.occurrences.find(o => o.alongside.length);
+    assert.deepEqual(shared.partners, []);
+    assert.equal(shared.alongside.length, 1);
+    const flagged = weigh('sometimes', 'likely');
+    assert.equal(flagged.overlapCount, 1);
+    assert.equal(flagged.sharedStartCount, 0);
+    for (const pair of forecast.overlaps) pair.kind = 'possibleDurationOverlap';
+    assert.equal(weigh('heavy', 'light').sharedStartCount, 0, 'running during a long task is not a shared start');
 });
