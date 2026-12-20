@@ -407,7 +407,7 @@ export default function (view) {
             return control;
         };
         dayPicksScroll = q('.tt-day-picks')?.scrollLeft ?? dayPicksScroll;
-        const picks = node('div', 'tt-day-picks');
+        const picks = node('div', 'tt-day-picks tt-fade');
         picks.addEventListener('scroll', () => edgeFade(picks), { passive: true });
         for (const d of days) {
             const pick = button('', 'pick-day', d.key, 'tt-day-pick');
@@ -693,9 +693,10 @@ export default function (view) {
         if (task.occurrences.some((x, index, all) => all.some((y, other) => other !== index && y.start === x.start))) last.append(node('p', 'tt-muted tt-small', 'Coincident sources remain separate. Jellyfin may queue a repeat; one execution is not guaranteed.'));
         host.append(last);
     }
+    let renderedDayKey = null;
     function render() {
         const active = root.contains(document.activeElement) ? document.activeElement?.dataset.focusKey : null;
-        const scrolls = ['[data-week]', '[data-agenda]'].map(s => [q(s), q(s).scrollTop, q(s).scrollLeft]);
+        const scrolls = ['[data-day]', '[data-week]', '[data-agenda]', '[data-day-unknown]', '[data-agenda-filters]'].map(s => [q(s), q(s).scrollTop, q(s).scrollLeft]);
         const model = rebuild();
         q('[data-body]').hidden = false; q('[data-summary]').hidden = false;
         message(); syncTheme();
@@ -716,6 +717,10 @@ export default function (view) {
         root.querySelectorAll('[data-action="group"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.groupBy)));
         q('[data-group-select]').value = state.groupBy;
         for (const [element, top, left] of scrolls) { element.scrollTop = top; element.scrollLeft = left; }
+        // A newly chosen day starts at its top; a refresh of the same day keeps its place.
+        if (state.view === 'day' && state.dayKey !== renderedDayKey) q('[data-day]').scrollTop = 0;
+        renderedDayKey = state.dayKey;
+        for (const strip of [q('[data-day-unknown]'), q('[data-agenda-filters]')]) edgeFade(strip);
         if (active) {
             const scope = drawer.open ? drawer : root;
             const target = [...scope.querySelectorAll('[data-focus-key]')].find(b => b.dataset.focusKey === active && b.getClientRects().length && !b.disabled)
@@ -828,9 +833,10 @@ export default function (view) {
     compact.addEventListener('change', event => { if (!event.matches && drawer.open) drawer.close(); }, { signal: events.signal });
     const dayResize = new ResizeObserver(() => {
         if (q('[data-day-unknown]').clientWidth !== unknownWidth) fitUnknown();
-        const picks = q('.tt-day-picks'); if (picks) edgeFade(picks);
+        for (const strip of [q('.tt-day-picks'), q('[data-day-unknown]'), q('[data-agenda-filters]')]) if (strip) edgeFade(strip);
     });
-    dayResize.observe(q('[data-day-unknown]')); dayResize.observe(q('[data-day-picker]'));
+    dayResize.observe(q('[data-day-unknown]')); dayResize.observe(q('[data-day-picker]')); dayResize.observe(q('[data-agenda-filters]'));
+    for (const strip of [q('[data-day-unknown]'), q('[data-agenda-filters]')]) strip.addEventListener('scroll', () => edgeFade(strip), { passive: true, signal: events.signal });
     events.signal.addEventListener('abort', () => dayResize.disconnect());
     root.addEventListener('click', event => {
         const control = event.target.closest('button[data-action]');

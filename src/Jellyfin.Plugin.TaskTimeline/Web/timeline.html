@@ -95,7 +95,8 @@
 .tt-group-controls{display:flex;align-items:center;gap:10px;font-size:.8rem}
 .tt-shell{padding:5px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-lg);background:var(--tt-surface)}
 .tt-panel{border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:inherit}
-.tt-scroll{max-height:880px;overflow:auto;overscroll-behavior:contain}
+/* Schedule boxes fit under Jellyfin's header and hand the scroll back to the page at their ends. */
+.tt-scroll{max-height:min(880px,calc(100svh - 96px));overflow:auto}
 .tt-category{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 20px;border:0;border-top:1px solid var(--tt-line);background:var(--tt-raised);text-align:left}
 .tt-category .tt-tag{margin-left:auto}
 .tt-category .tt-mono{font-size:.68rem;color:var(--tt-muted)}
@@ -152,8 +153,10 @@
 
 .tt-running-card{flex:1 1 300px;min-width:min(300px,100%)}
 .tt-summary-card [data-next-names]{overflow-wrap:anywhere}
-.tt-week-head,.tt-week-corner,.tt-week-task,.tt-agenda-head,.tt-detail-drawer{background-color:var(--tt-header-bg,transparent);background-image:var(--tt-header-image,none);background-size:var(--tt-header-size,cover);background-position:var(--tt-header-position,center);background-repeat:var(--tt-header-repeat,no-repeat);background-attachment:fixed}
-.tt-inspector{position:sticky;top:72px;max-height:calc(100svh - 96px);overflow:auto;overscroll-behavior:contain}
+/* Sticky cells take a plain colour: a fixed backdrop image would repaint them on every scroll frame. */
+.tt-week-head,.tt-week-corner,.tt-week-task,.tt-agenda-head{background-color:var(--tt-header-bg,transparent)}
+.tt-detail-drawer{background-color:var(--tt-header-bg,transparent);background-image:var(--tt-header-image,none);background-size:var(--tt-header-size,cover);background-position:var(--tt-header-position,center);background-repeat:var(--tt-header-repeat,no-repeat);background-attachment:fixed}
+.tt-inspector{position:sticky;top:72px;max-height:calc(100svh - 96px);overflow:auto}
 .tt-fold{border:1px solid var(--tt-line);border-radius:var(--tjk-radius-sm);padding:6px 11px;background:var(--tt-surface);min-height:34px;font-size:.75rem}
 .tt-off-section{margin-top:28px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-lg);background:var(--tt-surface);display:flex;flex-direction:column;max-height:min(700px,75svh);overflow:hidden}
 .tt-off-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:20px 24px;flex-shrink:0}
@@ -166,7 +169,7 @@
 .tt-tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:20px;padding:1px 5px;margin-left:7px;border-radius:var(--tjk-radius-sm);background:var(--tt-raised);font-size:.68rem}
 .tt-off-tab[aria-selected=true] .tt-tab-count{background:color-mix(in srgb,currentColor 16%,transparent)}
 .tt-off-explanation{padding:14px 24px;font-size:.8rem;flex-shrink:0;max-width:80ch}
-.tt-off-list{padding:0 24px;overflow:auto;overscroll-behavior:contain;min-height:0}
+.tt-off-list{padding:0 24px;overflow:auto;min-height:0}
 .tt-off-item{gap:16px;padding:14px 0}
 .tt-off-item>.tt-tags{flex-shrink:0}
 .tt-off-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 24px;border-top:1px solid var(--tt-line);font-size:.68rem;color:var(--tt-muted);flex-shrink:0}
@@ -206,7 +209,9 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 /* Calendar views: Day, Week, Agenda (2026-12-12 redesign) */
 .tt-cal{overflow:hidden}
 .tt-day-picker{display:flex;align-items:center;gap:6px;flex:1 1 520px;min-width:0}
-.tt-day-picks{--tt-fade-start:0px;--tt-fade-end:0px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--tt-fade-start),#000 calc(100% - var(--tt-fade-end)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--tt-fade-start),#000 calc(100% - var(--tt-fade-end)),transparent)}
+/* A sideways strip with a hidden scrollbar fades at an edge while more of it lies past that edge. */
+.tt-fade{--tt-fade-start:0px;--tt-fade-end:0px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--tt-fade-start),#000 calc(100% - var(--tt-fade-end)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--tt-fade-start),#000 calc(100% - var(--tt-fade-end)),transparent)}
+.tt-day-picks{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 .tt-day-picks::-webkit-scrollbar{display:none}
 .tt-day-pick{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:46px;padding:0 4px;border:1px solid var(--tt-line);border-radius:var(--tjk-radius-md);background:var(--tt-surface);font-size:.8rem;line-height:1.15}
 .tt-day-pick small{font:.65rem ui-monospace,monospace;color:var(--tt-muted)}
@@ -381,8 +386,6 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .tt-gutter{text-align:left}
 .tt-band .tt-gutter{padding:16px 0 0}
 .tt-gutter span{left:0;right:auto}
-/* The schedule and Agenda scroll inside the panel, under their sticky headings, instead of running down the page. */
-.tt-scroll{max-height:80svh}
 /* Phone Week view: the same stacked rows as tablets, with the day counts hidden and smaller chips. */
 .tt-week-day .tt-mono,.tt-week-day .tt-warn-text{display:none}
 .tt-week-day{padding:10px 2px}
@@ -409,11 +412,11 @@ html:has(.tt-detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 <div class="tt-summary-card tt-running-card"><span class="tt-eyebrow">Running now</span><div data-running></div><span class="tt-small tt-muted" data-running-empty>No tasks running</span></div>
 </section>
 <div data-body hidden><div class="tt-layout"><div class="tt-main">
-<div class="tt-toolbar"><div class="tt-segment tt-view-switcher" role="group" aria-label="View"><button type="button" data-action="view" data-id="day" data-focus-key="view:day" aria-pressed="false">Day</button><button type="button" data-action="view" data-id="week" data-focus-key="view:week" aria-pressed="true">Week</button><button type="button" data-action="view" data-id="agenda" data-focus-key="view:agenda" aria-pressed="false">Agenda</button></div><div class="tt-day-picker" data-day-picker hidden></div><div class="tt-group-controls" data-group-controls><span class="tt-group-picker"><select class="tt-group-select" data-group-select data-focus-key="group-select" aria-label="Group by"><option value="category">Category</option><option value="time">Start time</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="tt-muted">Group by</span><div class="tt-segment" role="group" aria-label="Group by"><button type="button" data-action="group" data-id="category" data-focus-key="group:category" aria-pressed="true">Category</button><button type="button" data-action="group" data-id="time" data-focus-key="group:time" aria-pressed="false">Start time</button></div></div><div class="tt-agenda-filters" data-agenda-filters role="group" aria-label="Filter agenda" hidden></div></div>
+<div class="tt-toolbar"><div class="tt-segment tt-view-switcher" role="group" aria-label="View"><button type="button" data-action="view" data-id="day" data-focus-key="view:day" aria-pressed="false">Day</button><button type="button" data-action="view" data-id="week" data-focus-key="view:week" aria-pressed="true">Week</button><button type="button" data-action="view" data-id="agenda" data-focus-key="view:agenda" aria-pressed="false">Agenda</button></div><div class="tt-day-picker" data-day-picker hidden></div><div class="tt-group-controls" data-group-controls><span class="tt-group-picker"><select class="tt-group-select" data-group-select data-focus-key="group-select" aria-label="Group by"><option value="category">Category</option><option value="time">Start time</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="tt-muted">Group by</span><div class="tt-segment" role="group" aria-label="Group by"><button type="button" data-action="group" data-id="category" data-focus-key="group:category" aria-pressed="true">Category</button><button type="button" data-action="group" data-id="time" data-focus-key="group:time" aria-pressed="false">Start time</button></div></div><div class="tt-agenda-filters tt-fade" data-agenda-filters role="group" aria-label="Filter agenda" hidden></div></div>
 <section data-day-shell hidden><div class="tt-shell"><div class="tt-panel tt-cal">
 <header class="tt-day-head" data-day-head></header>
-<div class="tt-unknown-row" data-day-unknown></div>
-<div class="tt-day-body" data-day-content></div>
+<div class="tt-unknown-row tt-fade" data-day-unknown></div>
+<div class="tt-scroll" data-day tabindex="0" aria-label="Day schedule, scrollable"><div class="tt-day-body" data-day-content></div></div>
 <section class="tt-legend" aria-labelledby="tt-legend-day"><h3 id="tt-legend-day" class="tt-eyebrow">Legend</h3><p class="tt-legend-hint">Select a block to see its details.</p><div class="tt-legend-keys">
 <span><i class="tt-swatch tt-key-start" aria-hidden="true"></i>Projected start; height is the last recorded run</span>
 <span><i class="tt-swatch tt-key-estimated" aria-hidden="true"></i>Interval start, estimated from Jellyfin's timer</span>
